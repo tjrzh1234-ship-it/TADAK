@@ -16,13 +16,19 @@ function tick(dt, s, st) {
   purpleMix += ((st.purple ? 1 : 0) - purpleMix) * Math.min(1, dt * 3);
   const fl = calm ? 1 : 0.9 + 0.07 * Math.sin(s * 11) + 0.05 * Math.sin(s * 17.3) + 0.04 * Math.sin(s * 5.1);
   heat += ((st.match ? 0.4 : 0) + st.blaze + st.breath * 0.5 - heat) * Math.min(1, dt * 2);
-  for (const m of bigFire.concat(smallFire)) {
-    m.material.uniforms.t.value = s * (calm ? 0.3 : 1);
-    m.material.uniforms.k.value = purpleMix;
-    m.rotation.y = Math.atan2(cam.position.x - m.position.x, cam.position.z - m.position.z);
+  for (const sheet of bigFire.concat(smallFire)) {
+    const { time, purple, power } = sheet.material.uniforms;
+    time.value = s * (calm ? 0.3 : 1);
+    purple.value = purpleMix;
+    power.value = heat;
+    sheet.rotation.y = Math.atan2(cam.position.x - sheet.position.x, cam.position.z - sheet.position.z);
   }
-  bigFire.forEach(m => m.scale.set(1 + heat * 0.1, 1 + heat * 0.24, 1));
-  smallFire.forEach(m => (m.scale.y = 1 + st.breath * 0.35));
+  // 겹마다 따로 커졌다 작아졌다 한다
+  const breathe = sheet => (calm ? 0 : 0.07 * Math.sin(s * 2.3 + sheet.userData.phase));
+  bigFire.forEach(sheet =>
+    sheet.scale.set(1 + heat * 0.08, 1 + heat * 0.2 + breathe(sheet), 1)
+  );
+  smallFire.forEach(sheet => (sheet.scale.y = 1 + st.breath * 0.35 + breathe(sheet)));
   fireColor.value
     .copy(FIRE_ORANGE)
     .lerp(FIRE_PURPLE, purpleMix)
@@ -39,7 +45,7 @@ function tick(dt, s, st) {
     g.material.color.copy(GLOW_ORANGE).lerp(GLOW_PURPLE, purpleMix);
   }
   if (!calm) {
-    if (Math.random() < dt * (8 + heat * 16))
+    if (Math.random() < dt * (16 + heat * 26))
       spit(live(0.7, -0.7), live(3, 1.2), FIRE_Z + live(0.7, -0.7), 0.6);
     if (Math.random() < dt * 2.5) spit(CAMP_FIRE[0], 0.8, CAMP_FIRE[1], 0.3);
   }

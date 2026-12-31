@@ -455,7 +455,7 @@ for (let i = 0; i < 90; i++) {
     rand(0.13, 0.05),
     pick(['#241a1a', '#332422', '#4a2a20'])
   );
-  if (i < 60)
+  if (i < 80)
     addShape('glow', pick(rockGeometries), Math.cos(a + 1) * r, 0.17, FIRE_Z + Math.sin(a + 1) * r, {
       s: rand(0.09, 0.03),
       c: pick(['#ff5a1e', '#ff8a35', '#e8401a']),
@@ -464,23 +464,39 @@ for (let i = 0; i < 90; i++) {
     });
 }
 
-for (let i = 0; i < 9; i++)
-  placeAt(0, 0, FIRE_Z, (i / 9) * PI * 2, () => {
-    addCylinder('wood', 0.11, 0.17, 2.4, 0, 0.98, 0.62, {
-      rx: -0.52,
-      c: pick(['#5a3a2a', '#4a2f24', '#6b4632']),
-    });
-    addCylinder('plain', 0.112, 0.112, 0.5, 0, 1.78, 0.16, {
-      rx: -0.52,
-      c: '#1c1413',
+// 울퉁불퉁한 장작. 위는 덜 타고 아래는 숯이 됐다
+const firewood = (length, radius) => {
+  const shape = new T.CylinderGeometry(radius * 0.72, radius, length, 14, 12);
+  const points = shape.attributes.position;
+  const twist = rand(20);
+  for (let i = 0; i < points.count; i++) {
+    const x = points.getX(i);
+    const y = points.getY(i);
+    const z = points.getZ(i);
+    const angle = Math.atan2(z, x);
+    const bump = 0.84 + 0.36 * valueNoise(Math.cos(angle) * 1.6 + twist + 3, y * 2.4 + Math.sin(angle) + 9, 256);
+    points.setX(i, x * bump + 0.05 * Math.sin(y * 1.7 + twist));
+    points.setZ(i, z * bump);
+  }
+  shape.computeVertexNormals();
+  return shape;
+};
+for (let i = 0; i < 8; i++)
+  placeAt(0, 0, FIRE_Z, ((i + rand(0.25, -0.25)) / 8) * PI * 2, () => {
+    addShape('char', firewood(rand(2.5, 2), rand(0.17, 0.12)), 0, 0.92, rand(0.68, 0.56), {
+      rx: rand(-0.46, -0.6),
+      c: pick(['#3d2d25', '#33251f', '#48372c']),
+      grain: 'y',
     });
   });
-for (let i = 0; i < 6; i++)
-  addCylinder('wood', 0.14, 0.17, 1.9, Math.cos(i * 1.05) * 0.7, 0.28, FIRE_Z + Math.sin(i * 1.05) * 0.7, {
+for (let i = 0; i < 7; i++)
+  addShape('char', firewood(rand(2, 1.5), 0.17), Math.cos(i * 0.9) * 0.6, 0.27, FIRE_Z + Math.sin(i * 0.9) * 0.6, {
     rx: PI / 2,
-    ry: i * 1.05 + 1.2,
-    c: '#4a2f24',
+    ry: i * 0.9 + 1.2,
+    c: '#2a201c',
+    grain: 'y',
   });
+smoke(0, 3.4, FIRE_Z, 1.5, '#5d5258', 0.2);
 block(0, FIRE_Z, 2.05);
 lamp(0, 2, FIRE_Z, '#fff', 2.9, 3.9, 0, 1);
 const LOG_COLORS = ['#8a6448', '#785440', '#997052'],

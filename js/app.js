@@ -39,7 +39,6 @@
     ownedItems = load('own', {}),
     stars = load('stars', 0) | 0;
   let inside = false,
-    muted = false,
     path = [],
     arrive = null,
     rest = null;
@@ -155,12 +154,17 @@
       }, 3400);
   }
 
-  // 소리: 전부 코드로 합성
-  let AC,
-    master,
-    fireG,
-    noise,
-    nextPop = 0;
+  // 소리. 만드는 방법은 sound.js에 있다
+  let AC, sounds;
+  const SOUND_MODES = ['소리와 음악', '소리만', '소리 꺼짐'];
+  let soundMode = clamp(load('sound', 0) | 0, 0, 2);
+  const audible = () => AC && AC.state === 'running';
+  function applySoundMode() {
+    $('mute').textContent = SOUND_MODES[soundMode];
+    if (!sounds) return;
+    sounds.mute(soundMode === 2);
+    sounds.music(soundMode === 0);
+  }
   function sound() {
     if (AC) {
       AC.resume();
@@ -171,109 +175,30 @@
     } catch {
       return;
     }
-    master = AC.createGain();
-    master.gain.value = muted ? 0 : 0.9;
-    const lim = AC.createDynamicsCompressor();
-    master.connect(lim);
-    lim.connect(AC.destination);
-    noise = AC.createBuffer(1, AC.sampleRate * 4, AC.sampleRate);
-    const d = noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const src = (f, type, g, out) => {
-      const n = AC.createBufferSource(),
-        b = AC.createBiquadFilter(),
-        v = AC.createGain();
-      n.buffer = noise;
-      n.loop = true;
-      b.type = type;
-      b.frequency.value = f;
-      v.gain.value = g;
-      n.connect(b);
-      b.connect(v);
-      v.connect(out);
-      n.start(0, random(3));
-      return v;
-    };
-    fireG = AC.createGain();
-    fireG.gain.value = 0.2;
-    fireG.connect(master);
-    src(190, 'lowpass', 0.55, fireG);
-    src(650, 'bandpass', 0.07, fireG);
-    const wind = src(380, 'lowpass', 0.03, master),
-      o = AC.createOscillator(),
-      g = AC.createGain();
-    o.frequency.value = 0.09;
-    g.gain.value = 0.018;
-    o.connect(g);
-    g.connect(wind.gain);
-    o.start();
+    sounds = createSound(AC);
+    applySoundMode();
   }
-  function playNoise(len, freq, q, vol, out = fireG, at = 0) {
-    const t = AC.currentTime + at,
-      n = AC.createBufferSource(),
-      f = AC.createBiquadFilter(),
-      g = AC.createGain(),
-      p = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain();
-    n.buffer = noise;
-    f.type = 'bandpass';
-    f.frequency.value = freq;
-    f.Q.value = q;
-    if (p.pan) p.pan.value = random(0.7, -0.7);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + len);
-    n.connect(f);
-    f.connect(g);
-    g.connect(p);
-    p.connect(out);
-    n.start(t, random(3.7), len + 0.02);
+  function bell(freq, volume) {
+    if (audible()) sounds.bell(freq, volume);
   }
-  const playCrackle = () =>
-    Math.random() < 0.16
-      ? playNoise(random(0.09, 0.04), random(1500, 600), random(4, 1), 2.4 * random(1, 0.4))
-      : playNoise(random(0.028, 0.006), random(6500, 1800), random(5, 1), 1.5 * random(1, 0.3));
-  function bell(f = 528, v = 0.13) {
-    if (!AC || AC.state !== 'running') return;
-    [1, 2.76, 5.4].forEach((k, i) => {
-      const o = AC.createOscillator(),
-        g = AC.createGain(),
-        t = AC.currentTime;
-      o.frequency.value = f * k;
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(v / (1 + i * 2.2), t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 4.5 / (1 + i));
-      o.connect(g);
-      g.connect(master);
-      o.start(t);
-      o.stop(t + 4.6);
-    });
-  }
-  function tickSound(now) {
-    if (!AC || AC.state !== 'running') return;
-    const d = Math.min(
-        Math.hypot(player.x, player.z + 2) - 2,
-        (Math.hypot(player.x + 9.6, player.z - 14) - 1) * 1.3
-      ),
-      v = blaze ? 1.1 : rest ? 0.85 : 0.1 + 0.62 * clamp(1 - d / 20, 0, 1) ** 1.5;
-    fireG.gain.setTargetAtTime(v * (isOn('match') ? 1.25 : 1), AC.currentTime, 0.25);
-    if (now > nextPop) {
-      playCrackle();
-      if (Math.random() < 0.3) playNoise(0.02, random(5000, 2000), 3, 1, fireG, random(0.07, 0.02));
-      nextPop =
-        now - (Math.log(1 - Math.random()) * (blaze ? 85 : rest ? 170 : 270)) / (isOn('match') ? 1.5 : 1);
-    }
+  function tickSound() {
+    if (!audible()) return;
+    const toFire = Math.hypot(player.x, player.z + 4) - 2;
+    const toCamp = (Math.hypot(player.x + 9.6, player.z - 14) - 1) * 1.3;
+    const near = blaze || rest ? 1 : clamp(1 - Math.min(toFire, toCamp) / 22, 0, 1) ** 1.6;
+    sounds.fire(near, Math.min(1, blaze + (isOn('match') ? 0.35 : 0)));
+    sounds.tick();
   }
   function footstep(q, run) {
-    if (!AC || AC.state !== 'running') return;
-    playNoise(0.07, random(420, 260), 1.2, 0.5 + run * 0.35, master);
-    playNoise(0.035, random(2600, 1500), 0.8, 0.09 + run * 0.06, master, 0.012);
+    if (audible()) sounds.step(run);
   }
   $('mute').onclick = () => {
-    muted = !muted;
+    soundMode = (soundMode + 1) % 3;
+    save('sound', soundMode);
     sound();
-    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, AC.currentTime, 0.05);
-    $('mute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
-    $('mute').setAttribute('aria-pressed', muted);
+    applySoundMode();
   };
+  applySoundMode();
   document.addEventListener('visibilitychange', () => {
     if (AC) document.hidden ? AC.suspend() : AC.resume();
   });
@@ -811,8 +736,7 @@
           });
           if (AC?.state === 'running' && now - turnT > 95) {
             turnT = now;
-            playNoise(0.07, random(2400, 1200), 1, 0.5, master);
-            playNoise(0.02, 420, 3, 0.8, master);
+            sounds.shred();
           }
         }
       }
@@ -1283,7 +1207,7 @@
     if (a.hidden === !!near) a.hidden = !near;
     if (near && a.textContent !== near.t) a.textContent = near.t;
     tickRest(now);
-    tickSound(now);
+    tickSound();
     world.tick(dt, s, {
       x: player.x,
       z: player.z,

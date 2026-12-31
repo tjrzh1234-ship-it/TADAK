@@ -165,7 +165,9 @@ world3d.add(mark);
 function size() {
   const w = innerWidth,
     h = innerHeight,
-    pr = Math.min(devicePixelRatio || 1, quality > 1 ? 1.75 : quality ? 1.4 : 1);
+    // 큰 모니터에서도 그리는 점의 수를 일정하게 묶어 둔다
+    budget = [0.9e6, 1.1e6, 1.7e6, 2.1e6][quality],
+    pr = Math.min(devicePixelRatio || 1, 1.75, Math.sqrt(budget / (w * h)));
   renderer.setPixelRatio(pr);
   renderer.setSize(w, h, false);
   if (quality) {

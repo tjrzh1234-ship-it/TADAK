@@ -116,6 +116,7 @@ p {
   font-size: 15px;
 }
 #hud button {
+  flex: none;
   white-space: nowrap;
   background: var(--deep);
   color: var(--cream);

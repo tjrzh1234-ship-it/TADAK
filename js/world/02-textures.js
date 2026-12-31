@@ -269,7 +269,34 @@ const fireColor = {
   value: new T.Color(1, 0.42, 0.14),
 };
 
-function patch(m, grime, leaf, land) {
+// 카메라 바로 앞을 가리는 전깃줄이나 기둥은 점점이 비워서 보이지 않게 한다
+const NEAR_FADE = `
+  float nearDist = length(vViewPosition);
+  if (nearDist < 2.3) {
+    float grainy = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (nearDist < 1.3 + grainy) discard;
+  }
+`;
+// 불에 탄 장작의 갈라진 틈에서 새어 나오는 붉은 빛
+const CHAR_GLOW = `
+  vec2 wobble = vec2(sin(vWp.y * 9.0 + vWp.x * 7.0), sin(vWp.x * 11.0 + vWp.z * 8.0)) * 0.22;
+  vec2 cell = vMapUv * vec2(9.0, 4.2) + wobble, base = floor(cell);
+  float first = 9.0, second = 9.0;
+  for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) {
+    vec2 at = base + vec2(i, j);
+    vec2 spot = at + fract(sin(vec2(dot(at, vec2(127.1, 311.7)), dot(at, vec2(269.5, 183.3)))) * 43758.5);
+    float d = distance(cell, spot);
+    if (d < first) { second = first; first = d; } else if (d < second) second = d;
+  }
+  float crack = 1.0 - smoothstep(0.0, 0.07, second - first);
+  // 틈마다 달아오른 정도가 다르다
+  float patchy = 0.5 + 0.5 * sin(vWp.x * 5.3 + vWp.y * 4.1) * sin(vWp.z * 6.1 - vWp.y * 3.3 + 1.0);
+  crack *= smoothstep(0.35, 0.85, patchy);
+  float burning = 1.0 - smoothstep(0.3, 1.9, vWp.y);
+  totalEmissiveRadiance += (vec3(0.9, 0.16, 0.02) * crack * burning * 1.1 + vec3(0.05, 0.007, 0.0) * burning) * uFire.r;
+`;
+
+function patch(m, grime, leaf, land, charred) {
   let gt = null;
   if (land) {
     gt = SURFACES.grass();
@@ -302,11 +329,13 @@ function patch(m, grime, leaf, land) {
           ? 'float dl=dot(diffuseColor.rgb,vec3(.333));vec3 gr=texture2D(gMap,vMapUv*1.3).rgb*vec3(.92,.94,.58)*(.75+.5*texture2D(gMap,vMapUv*.17).g*1.6);float mk=smoothstep(.38,.62,vColor.g+(dl-.32)*.9);diffuseColor.rgb=mix(gr,diffuseColor.rgb*vec3(1.12,.98,.84),mk)*vColor.r;'
           : '#include <color_fragment>') +
           '\n' +
+          NEAR_FADE +
           (grime ? 'diffuseColor.rgb*=mix(.5,1.,smoothstep(-.1,.75,vWp.y));' : '')
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nfloat dt=clamp(.35+.65*dot(normal,normalize(vNormal)),0.,1.);totalEmissiveRadiance+=diffuseColor.rgb*(vLit.rgb+vLit.a*uFire)*dt*dt;'
+        '#include <emissivemap_fragment>\nfloat dt=clamp(.35+.65*dot(normal,normalize(vNormal)),0.,1.);totalEmissiveRadiance+=diffuseColor.rgb*(vLit.rgb+vLit.a*uFire)*dt*dt;' +
+          (charred ? CHAR_GLOW : '')
       );
     if (leaf)
       s.fragmentShader = s.fragmentShader.replace(
@@ -314,7 +343,7 @@ function patch(m, grime, leaf, land) {
         '#include <normal_fragment_begin>\nnormal=normalize(vNormal);'
       );
   };
-  m.customProgramCacheKey = () => 'p' + (grime ? 1 : 0) + (leaf ? 1 : 0) + (land ? 1 : 0);
+  m.customProgramCacheKey = () => 'p' + [grime, leaf, land, charred].map(Boolean).join();
   return m;
 }
 
@@ -344,7 +373,7 @@ const getMaterial = n => {
     ...p,
   });
   if (m.normalMap) m.normalScale.set(bs, bs);
-  return (d.m = patch(m, grime, n === 'leaf' || n === 'grass' || n === 'needle', land));
+  return (d.m = patch(m, grime, n === 'leaf' || n === 'grass' || n === 'needle', land, n === 'char'));
 };
 
 defMat('plaster', {
@@ -503,6 +532,7 @@ defMat('land', {
   bs: 1.1,
   land: 1,
 });
+defMat('char', { tex: 'bark', scale: 0.8, bs: 1.6, grime: false, roughness: 1 });
 defMat('bark', {
   tex: 'bark',
   scale: 1.1,
@@ -550,3 +580,13 @@ materials.ember = {
     vertexColors: true,
   }),
 };
+for (const { m } of [materials.glow, materials.ember]) {
+  m.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vViewPosition;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvViewPosition = -mvPosition.xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vViewPosition;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + NEAR_FADE);
+  };
+}

@@ -74,7 +74,19 @@ const rockGeometries = [0, 1, 2].map(() => {
         0.1 * valueNoise(v.x * 4 + o, v.z * 4 + v.y * 3 + o, 64);
     p.setXYZ(i, v.x * k, v.y * k, v.z * k);
   }
+  // 이 도형은 삼각형마다 점이 따로라, 같은 자리의 법선을 모아 평균 내야 각이 안 진다
   g.computeVertexNormals();
+  const normals = g.attributes.normal;
+  const shared = new Map();
+  const keyOf = i => [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(3)).join();
+  for (let i = 0; i < p.count; i++) {
+    const sum = shared.get(keyOf(i)) || new T.Vector3();
+    shared.set(keyOf(i), sum.add(new T.Vector3().fromBufferAttribute(normals, i)));
+  }
+  for (let i = 0; i < p.count; i++) {
+    const sum = shared.get(keyOf(i)).clone().normalize();
+    normals.setXYZ(i, sum.x, sum.y, sum.z);
+  }
   return g;
 });
 const rock = (x, y, z, s, c = '#a8a39a', o = {}) =>

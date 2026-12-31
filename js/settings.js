@@ -94,3 +94,7 @@ const WORLD_FILES = [
   '11-movement.js',
   '12-loop.js',
 ];
+
+/* 소리. 녹음 파일을 쓰려면 sound 폴더에 넣고 경로를 적는다. 예: 'sound/fire.mp3'
+   비워 두면 만들어진 소리가 나온다. musicVolume은 0(안 들림)~1 */
+const SOUND = { fireFile: '', musicFile: '', musicVolume: 0.7 };

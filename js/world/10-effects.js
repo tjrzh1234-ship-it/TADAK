@@ -71,7 +71,9 @@ const steam = Array.from(
 );
 
 // 불꽃
-const flameMat = () =>
+/* 불꽃 한 장. 아래에서 위로 흐르는 노이즈로 결을 만들고, 온도에 따라 검붉은색에서 흰 노란색까지 칠한다.
+   얇은 장을 앞뒤로 여러 겹 세워 두어서 장작 사이로 불이 감아 오르는 것처럼 보인다 */
+const flameMaterial = () =>
   new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -80,46 +82,110 @@ const flameMat = () =>
     blendSrc: T.OneFactor,
     blendDst: T.OneMinusSrcAlphaFactor,
     uniforms: {
-      t: {
-        value: 0,
-      },
-      k: {
-        value: 0,
-      },
-      o: {
-        value: live(50),
-      },
+      time: { value: 0 },
+      purple: { value: 0 },
+      seed: { value: live(60) },
+      power: { value: 0 },
     },
-    vertexShader:
-      'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: `varying vec2 v;uniform float t,k,o;
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-float fb(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+3.1;a*=.5;}return s;}
-void main(){float y=v.y,x=(v.x-.5)*2.;vec2 q=vec2(x*1.5+o,y*1.9-t*1.25);float w=fb(q+vec2(0.,-t*.5)),f=fb(vec2(x*2.6+w*1.5+o,y*2.7-t*2.3+w));
-x+=(w-.5)*1.35*y*y+(w-.5)*.35*y;float s=1.-smoothstep(0.,1.,abs(x)/(.78*pow(1.-y,.62)*smoothstep(-.12,.16,y)+.001));float d=s*1.35+f*1.15-.92-y*.72;d=clamp(d*1.5,0.,1.3);
-vec3 a=mix(vec3(.55,.07,.01),vec3(.18,.04,.5),k),b=mix(vec3(1.35,.3,.03),vec3(.95,.3,2.1),k),c=mix(vec3(1.45,.52,.06),vec3(1.5,.7,2.3),k),e=mix(vec3(1.6,.98,.3),vec3(2.1,1.6,2.6),k);
-vec3 z=mix(a,b,smoothstep(.02,.32,d));z=mix(z,c,smoothstep(.3,.7,d));z=mix(z,e,smoothstep(.72,1.15,d));float al=smoothstep(0.,.3,d);gl_FragColor=vec4(z*al,al*.72);}`,
+    vertexShader: `
+      varying vec2 vPos;
+      void main() {
+        vPos = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec2 vPos;
+      uniform float time, purple, seed, power;
+
+      float hash(vec2 p) {
+        p = fract(p * vec2(123.34, 345.45));
+        p += dot(p, p + 34.345);
+        return fract(p.x * p.y);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+                   mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float layers(vec2 p) {
+        float sum = 0.0, amp = 0.5;
+        for (int i = 0; i < 4; i++) {
+          sum += amp * noise(p);
+          p = mat2(1.62, 1.18, -1.18, 1.62) * p + 5.3;
+          amp *= 0.5;
+        }
+        return sum / 0.9375;
+      }
+      void main() {
+        float y = vPos.y;
+        float x = (vPos.x - 0.5) * 2.0;
+        float speed = time * (1.0 + power * 0.25);
+
+        // 바람에 휘는 큰 흐름과 가장자리의 잔떨림
+        float sway = layers(vec2(x * 0.7 + seed, y * 1.2 - speed * 0.75)) - 0.5;
+        float curl = layers(vec2(x * 2.2 + seed * 2.0 + sway * 2.0, y * 2.6 - speed * 1.7)) - 0.5;
+        float bent = x + sway * 1.5 * y + curl * 0.75 * smoothstep(0.02, 0.7, y);
+
+        // 위로 갈수록 가늘어지는 몸통
+        float width = mix(0.62, 0.07, pow(y, 0.72)) * smoothstep(-0.05, 0.14, y);
+        float body = 1.0 - abs(bent) / (width + 0.001);
+
+        // 세로로 길게 찢어지는 불길의 결
+        float tear = layers(vec2(bent * 3.4 + seed, y * 1.9 - speed * 2.3 + curl));
+        float strand = 1.0 - abs(2.0 * noise(vec2(bent * 6.5 + curl * 3.0 + seed, y * 1.7 - speed * 2.8)) - 1.0);
+
+        float heat = body * 0.95 + (tear - 0.5) * 2.1 - y * 0.55 + 0.12;
+        heat = clamp(heat, 0.0, 1.0);
+        heat *= mix(1.0, 0.45 + 0.75 * strand * strand, smoothstep(0.08, 0.6, y));
+        heat *= (1.0 - smoothstep(0.45, 0.98, abs(x))) * (1.0 - smoothstep(0.7, 1.0, y));
+        if (heat < 0.012) discard;
+
+        float temp = heat * (1.22 - y * 0.78);
+        vec3 color = mix(vec3(0.42, 0.035, 0.004), vec3(1.15, 0.24, 0.02), smoothstep(0.04, 0.34, temp));
+        color = mix(color, vec3(1.7, 0.68, 0.1), smoothstep(0.3, 0.66, temp));
+        color = mix(color, vec3(1.75, 1.05, 0.34), smoothstep(0.66, 1.05, temp));
+        vec3 violet = mix(vec3(0.12, 0.02, 0.4), vec3(0.6, 0.2, 1.5), smoothstep(0.04, 0.4, temp));
+        violet = mix(violet, vec3(1.35, 0.95, 1.9), smoothstep(0.5, 1.05, temp));
+        color = mix(color, violet, purple);
+        // 장작에 닿은 밑동은 푸르스름하고 투명하다
+        color += vec3(0.02, 0.07, 0.3) * (1.0 - smoothstep(0.0, 0.13, y)) * (1.0 - purple);
+
+        float alpha = smoothstep(0.0, 0.5, heat);
+        gl_FragColor = vec4(color * alpha * 0.56, alpha * 0.46);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
   });
 
-const tongue = (w, h, x, y, z) => {
-  const g = new T.PlaneGeometry(w, h);
-  g.translate(0, h / 2, 0);
-  const m = new T.Mesh(g, flameMat());
-  m.position.set(x, y, z);
-  m.renderOrder = 2;
-  world3d.add(m);
-  return m;
+const flameSheet = (width, height, x, y, z) => {
+  const shape = new T.PlaneGeometry(width, height);
+  shape.translate(0, height / 2, 0);
+  const sheet = new T.Mesh(shape, flameMaterial());
+  sheet.position.set(x, y, z);
+  sheet.renderOrder = 2;
+  sheet.userData.phase = live(6);
+  world3d.add(sheet);
+  return sheet;
 };
 
+// 가운데 큰 불길 셋, 둘레에 작은 불길 여섯
 const bigFire = [
-    tongue(3.3, 4.3, 0, 0.1, FIRE_Z),
-    tongue(2.3, 3.1, -0.45, 0.1, FIRE_Z + 0.35),
-    tongue(2.1, 2.8, 0.5, 0.1, FIRE_Z + 0.5),
-  ],
-  smallFire = [
-    tongue(1.4, 1.75, CAMP_FIRE[0], 0.08, CAMP_FIRE[1]),
-    tongue(1, 1.2, CAMP_FIRE[0] + 0.1, 0.08, CAMP_FIRE[1] + 0.15),
-  ];
+  flameSheet(3.4, 4.1, 0, 0.12, FIRE_Z),
+  flameSheet(2.9, 3.5, 0.15, 0.12, FIRE_Z + 0.3),
+  flameSheet(2.9, 3.3, -0.15, 0.12, FIRE_Z - 0.3),
+];
+for (let i = 0; i < 6; i++) {
+  const angle = (i / 6) * PI * 2 + 0.4;
+  const tall = 1.5 + (i % 3) * 0.45;
+  bigFire.push(flameSheet(1.5, tall, Math.cos(angle) * 0.72, 0.1, FIRE_Z + Math.sin(angle) * 0.72));
+}
+const smallFire = [
+  flameSheet(1.5, 1.7, CAMP_FIRE[0], 0.08, CAMP_FIRE[1]),
+  flameSheet(1.2, 1.35, CAMP_FIRE[0] + 0.12, 0.08, CAMP_FIRE[1] + 0.16),
+  flameSheet(1.1, 1.1, CAMP_FIRE[0] - 0.14, 0.08, CAMP_FIRE[1] - 0.14),
+];
+
 const topGlow = orb('#ff7a2e', 9, 0.3),
   campGlow = orb('#ff7a2e', 4.6, 0.3);
 topGlow.position.set(0, 1.7, FIRE_Z);
@@ -160,7 +226,7 @@ const emberPoints = new T.Points(
   emberGeometry,
   new T.PointsMaterial({
     map: haloT,
-    size: 0.17,
+    size: 0.1,
     color: toColor('#ffa040').multiplyScalar(2.4),
     transparent: true,
     depthWrite: false,
@@ -252,7 +318,7 @@ function star(n, own, sparkle, count) {
 // 화면 마무리: 구석 그늘, 번지는 빛, 색 보정
 let quality = new URLSearchParams(location.search).get('q');
 const lockQ = quality !== null;
-quality = lockQ ? +quality : coarse ? 1 : 2;
+quality = lockQ ? +quality : coarse ? 1 : 3;
 let comp;
 
 function setupPostProcess() {
@@ -264,7 +330,7 @@ function setupPostProcess() {
     })
   );
   comp.addPass(new K.RenderPass(world3d, cam));
-  if (quality > 1) {
+  if (quality > 2) {
     const ao = new K.GTAOPass(world3d, cam, 4, 4);
     ao.updateGtaoMaterial({
       radius: 0.6,
