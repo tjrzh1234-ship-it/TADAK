@@ -1,0 +1,1317 @@
+/* 화면, 대화창, 소리, 저장, 입장. 마을 3D는 js/world 안에 있다 */
+(() => {
+  const $ = i => document.getElementById(i),
+    random = (a = 1, b = 0) => b + Math.random() * (a - b),
+    clamp = (v, a, b) => Math.min(b, Math.max(a, v)),
+    toNumber = (v, d = 0) => (Number.isFinite(v) ? v : d),
+    pick = a => a[(Math.random() * a.length) | 0];
+  const save = (k, v) => {
+    try {
+      localStorage.setItem('burn.' + k, JSON.stringify(v));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const load = (k, d) => {
+    try {
+      const v = JSON.parse(localStorage.getItem('burn.' + k));
+      return v == null || Array.isArray(v) !== Array.isArray(d) ? d : v;
+    } catch {
+      return d;
+    }
+  };
+  const player = {
+    nick: load('nick', ''),
+    c: clamp(load('scarf', 0) | 0, 0, 4),
+    x: 0,
+    z: 15,
+    ry: Math.PI,
+    sp: 0,
+    sit: 0,
+    burns: 0,
+    burnAt: 0,
+    pats: 0,
+  };
+  let burnLog = load('log', []),
+    letters = load('letters', []),
+    ashCount = toNumber(load('ash', 5), 5),
+    ownedItems = load('own', {}),
+    stars = load('stars', 0) | 0;
+  let inside = false,
+    muted = false,
+    path = [],
+    arrive = null,
+    rest = null;
+  const isOn = i => ownedItems[i] === 1;
+  const addLog = (k, m = '') => {
+    burnLog.push({
+      at: Date.now(),
+      k,
+      m,
+    });
+    if (burnLog.length > 3000) burnLog.shift();
+    save('log', burnLog);
+  };
+  const addAsh = n => {
+    ashCount += n;
+    save('ash', ashCount);
+  };
+
+  // 3D 마을
+  const loadScript = src =>
+    new Promise((ok, no) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.onload = ok;
+      el.onerror = () => no(Error(src));
+      document.body.append(el);
+    });
+  const images = {};
+  let world = null,
+    hero = null;
+  const ready = (async () => {
+    const k = Object.keys(ART_DATA);
+    let n = 0;
+    await Promise.all(
+      k.map(
+        i =>
+          new Promise((ok, no) => {
+            const m = new Image();
+            m.onload = () => {
+              images[i] = m;
+              $('start').textContent = `마을을 짓는 중 ${Math.round((++n / k.length) * 60)}%`;
+              ok();
+            };
+            m.onerror = no;
+            m.src = ART_DATA[i];
+          })
+      )
+    );
+    await Promise.race([
+      Promise.all([
+        document.fonts?.load('40px "Yeon Sung"', '서고만물상우체국찻집감정소각장'),
+        document.fonts?.load('40px "Gowun Dodum"', '고양이집배원부엉이서기나방떠돌이상인거북이찻집주인'),
+      ]),
+      new Promise(r => setTimeout(r, 2500)),
+    ]).catch(() => {});
+    let done = 0;
+    for (const f of WORLD_FILES) {
+      $('start').textContent = `마을을 짓는 중 ${60 + Math.round((done++ / WORLD_FILES.length) * 40)}%`;
+      await new Promise(r => setTimeout(r, 20));
+      await loadScript('js/world/' + f);
+    }
+    world = World;
+    World.onTap = (k, x, z) => {
+      if (busy()) return;
+      k === 'ground' ? walkTo(x, z) : visit(k);
+    };
+    hero = world.avatar(player.c, '', true);
+    hero.o.visible = false;
+  })();
+  const walkTo = (x, z, then = null) => {
+    if (rest) return;
+    path = world.route(player.x, player.z, x, z);
+    let l = 0,
+      p = [player.x, player.z];
+    for (const q of path) {
+      l += Math.hypot(q[0] - p[0], q[1] - p[1]);
+      p = q;
+    }
+    jog = l > 9;
+    arrive = then;
+    if (!path.length && then) {
+      arrive = null;
+      then();
+    }
+  };
+  let jog = false,
+    blaze = 0;
+  const purple = () => isOn('potion') || [...others.values()].some(o => o.f);
+  const orbs = {},
+    glowImage = c =>
+      (orbs[c] ??= (() => {
+        const k = document.createElement('canvas');
+        k.width = k.height = 64;
+        const g = k.getContext('2d'),
+          r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        r.addColorStop(0, '#fff');
+        r.addColorStop(0.4, 'rgba(255,255,255,.38)');
+        r.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = r;
+        g.fillRect(0, 0, 64, 64);
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = c;
+        g.fillRect(0, 0, 64, 64);
+        return k;
+      })());
+  function flyStar(mine) {
+    const n = mine && isOn('stardust') ? 3 : 1;
+    world?.star(n, mine, mine && n === 3, stars);
+    if (mine)
+      setTimeout(() => {
+        stars += n;
+        save('stars', stars);
+      }, 3400);
+  }
+
+  // 소리: 전부 코드로 합성
+  let AC,
+    master,
+    fireG,
+    noise,
+    nextPop = 0;
+  function sound() {
+    if (AC) {
+      AC.resume();
+      return;
+    }
+    try {
+      AC = new (window.AudioContext || webkitAudioContext)();
+    } catch {
+      return;
+    }
+    master = AC.createGain();
+    master.gain.value = muted ? 0 : 0.9;
+    const lim = AC.createDynamicsCompressor();
+    master.connect(lim);
+    lim.connect(AC.destination);
+    noise = AC.createBuffer(1, AC.sampleRate * 4, AC.sampleRate);
+    const d = noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = (f, type, g, out) => {
+      const n = AC.createBufferSource(),
+        b = AC.createBiquadFilter(),
+        v = AC.createGain();
+      n.buffer = noise;
+      n.loop = true;
+      b.type = type;
+      b.frequency.value = f;
+      v.gain.value = g;
+      n.connect(b);
+      b.connect(v);
+      v.connect(out);
+      n.start(0, random(3));
+      return v;
+    };
+    fireG = AC.createGain();
+    fireG.gain.value = 0.2;
+    fireG.connect(master);
+    src(190, 'lowpass', 0.55, fireG);
+    src(650, 'bandpass', 0.07, fireG);
+    const wind = src(380, 'lowpass', 0.03, master),
+      o = AC.createOscillator(),
+      g = AC.createGain();
+    o.frequency.value = 0.09;
+    g.gain.value = 0.018;
+    o.connect(g);
+    g.connect(wind.gain);
+    o.start();
+  }
+  function playNoise(len, freq, q, vol, out = fireG, at = 0) {
+    const t = AC.currentTime + at,
+      n = AC.createBufferSource(),
+      f = AC.createBiquadFilter(),
+      g = AC.createGain(),
+      p = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain();
+    n.buffer = noise;
+    f.type = 'bandpass';
+    f.frequency.value = freq;
+    f.Q.value = q;
+    if (p.pan) p.pan.value = random(0.7, -0.7);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    n.connect(f);
+    f.connect(g);
+    g.connect(p);
+    p.connect(out);
+    n.start(t, random(3.7), len + 0.02);
+  }
+  const playCrackle = () =>
+    Math.random() < 0.16
+      ? playNoise(random(0.09, 0.04), random(1500, 600), random(4, 1), 2.4 * random(1, 0.4))
+      : playNoise(random(0.028, 0.006), random(6500, 1800), random(5, 1), 1.5 * random(1, 0.3));
+  function bell(f = 528, v = 0.13) {
+    if (!AC || AC.state !== 'running') return;
+    [1, 2.76, 5.4].forEach((k, i) => {
+      const o = AC.createOscillator(),
+        g = AC.createGain(),
+        t = AC.currentTime;
+      o.frequency.value = f * k;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v / (1 + i * 2.2), t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 4.5 / (1 + i));
+      o.connect(g);
+      g.connect(master);
+      o.start(t);
+      o.stop(t + 4.6);
+    });
+  }
+  function tickSound(now) {
+    if (!AC || AC.state !== 'running') return;
+    const d = Math.min(
+        Math.hypot(player.x, player.z + 2) - 2,
+        (Math.hypot(player.x + 9.6, player.z - 14) - 1) * 1.3
+      ),
+      v = blaze ? 1.1 : rest ? 0.85 : 0.1 + 0.62 * clamp(1 - d / 20, 0, 1) ** 1.5;
+    fireG.gain.setTargetAtTime(v * (isOn('match') ? 1.25 : 1), AC.currentTime, 0.25);
+    if (now > nextPop) {
+      playCrackle();
+      if (Math.random() < 0.3) playNoise(0.02, random(5000, 2000), 3, 1, fireG, random(0.07, 0.02));
+      nextPop =
+        now - (Math.log(1 - Math.random()) * (blaze ? 85 : rest ? 170 : 270)) / (isOn('match') ? 1.5 : 1);
+    }
+  }
+  function footstep(q, run) {
+    if (!AC || AC.state !== 'running') return;
+    playNoise(0.07, random(420, 260), 1.2, 0.5 + run * 0.35, master);
+    playNoise(0.035, random(2600, 1500), 0.8, 0.09 + run * 0.06, master, 0.012);
+  }
+  $('mute').onclick = () => {
+    muted = !muted;
+    sound();
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, AC.currentTime, 0.05);
+    $('mute').textContent = muted ? '소리 꺼짐' : '소리 켜짐';
+    $('mute').setAttribute('aria-pressed', muted);
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (AC) document.hidden ? AC.suspend() : AC.resume();
+  });
+
+  // 실시간 접속
+  let room = null,
+    lastSent = '';
+  const others = new Map(),
+    burns = new Map();
+  function recent() {
+    const n = Date.now();
+    let c = player.burnAt && n - player.burnAt < RECENT ? 1 : 0;
+    for (const t of burns.values()) if (n - t < RECENT) c++;
+    return c;
+  }
+  function updateHud() {
+    const c = recent();
+    $('burned').textContent = c ? `방금 태운 사람 ${c}명` : '아직 태운 사람이 없어요';
+    const sit = [...others.values()].filter(o => o.sit).length + (player.sit ? 1 : 0);
+    $('here').textContent =
+      (room ? `지금 마을에 ${1 + others.size}명` : '지금 마을에 나 혼자') +
+      (sit && room ? `, 쉬는 중 ${sit}명` : '');
+  }
+  function share() {
+    if (!room || !inside) return;
+    const p = {
+        n: player.nick || '지나가던 숯',
+        c: player.c,
+        x: +player.x.toFixed(2),
+        z: +player.z.toFixed(2),
+        r: +player.ry.toFixed(2),
+        s: player.sit,
+        b: player.burns,
+        t: player.burnAt,
+        p: player.pats,
+        f: isOn('potion') ? 1 : 0,
+      },
+      s = JSON.stringify(p);
+    if (s !== lastSent) {
+      lastSent = s;
+      room.presence(p).catch(() => {});
+    }
+  }
+  const speak = (o, t) => o?.say(t);
+  function peersChanged({ peers, left }) {
+    if (!world) {
+      ready.then(() =>
+        peersChanged({
+          peers,
+          left,
+        })
+      );
+      return;
+    }
+    for (const p of left) {
+      others.get(p.peer)?.a.remove();
+      others.delete(p.peer);
+    }
+    for (const p of peers) {
+      const d = p.presence;
+      if (p.sameTab || p.kind !== 'viewer' || !Number.isFinite(d.x)) continue;
+      let o = others.get(p.peer);
+      const n = String(d.n || '지나가던 숯').slice(0, 10),
+        c = clamp(toNumber(d.c) | 0, 0, 4);
+      if (!o) {
+        o = {
+          a: world.avatar(c, n, false),
+          n,
+          c,
+          x: clamp(toNumber(d.x), -30, 30),
+          z: clamp(toNumber(d.z), -26, 26),
+          ry: toNumber(d.r),
+          sp: 0,
+          b: toNumber(d.b),
+          p: toNumber(d.p),
+        };
+        others.set(p.peer, o);
+      }
+      if (o.n !== n) o.a.label((o.n = n));
+      if (o.c !== c) o.a.color((o.c = c));
+      Object.assign(o, {
+        tx: clamp(toNumber(d.x), -30, 30),
+        tz: clamp(toNumber(d.z), -26, 26),
+        tr: toNumber(d.r),
+        sit: d.s ? 1 : 0,
+        f: d.f === 1,
+      });
+      if (toNumber(d.t) > 0) burns.set(p.peer, Math.min(Date.now(), d.t));
+      if (toNumber(d.b) > o.b) {
+        o.b = d.b;
+        burns.set(p.peer, Date.now());
+        flyStar(false);
+        speak(o.a, '한 장 태웠어요');
+      }
+      if (toNumber(d.p) > o.p) {
+        o.p = d.p;
+        speak(o.a, '토닥토닥');
+      }
+    }
+    updateHud();
+  }
+  /* 접속 서버를 붙일 자리. room은 presence(내 상태) 함수를 가져야 하고, 다른 사람의 상태가 오면 peersChanged({peers,left})를 부른다 */
+  function connectRoom(r) {
+    room = r;
+    updateHud();
+    share();
+  }
+  setInterval(share, 120);
+  setInterval(updateHud, 5000);
+  updateHud();
+  $('pat').onclick = () => {
+    player.pats++;
+    speak(hero, '토닥토닥');
+    share();
+  };
+
+  // 조작
+  const keys = {},
+    dir = {
+      KeyW: [0, -1],
+      ArrowUp: [0, -1],
+      KeyS: [0, 1],
+      ArrowDown: [0, 1],
+      KeyA: [-1, 0],
+      ArrowLeft: [-1, 0],
+      KeyD: [1, 0],
+      ArrowRight: [1, 0],
+    };
+  const busy = () => !inside || rest || document.querySelector('dialog[open]');
+  addEventListener('keydown', e => {
+    keys.shift = e.shiftKey;
+    if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+    if (dir[e.code] && !busy()) {
+      keys[e.code] = 1;
+      path = [];
+      arrive = null;
+      e.preventDefault();
+    }
+    if (e.code === 'KeyE' && !e.repeat && !busy() && near) {
+      e.preventDefault();
+      openPanel(near.k);
+    }
+    if (e.code === 'Escape' && rest) stand();
+  });
+  addEventListener('keyup', e => {
+    keys.shift = e.shiftKey;
+    delete keys[e.code];
+  });
+  addEventListener('blur', () => {
+    for (const k in keys) delete keys[k];
+  });
+  const visit = k => {
+    const p =
+      k === 'kiln'
+        ? {
+            ...KILN,
+            x: 0,
+            z: -4,
+          }
+        : NPC[k];
+    walkTo(...p.at, () => {
+      player.face = Math.atan2(p.x - player.x, p.z - player.z);
+      openPanel(k);
+    });
+  };
+  const FLAME =
+    "'data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 48"><g stroke="#43302a" stroke-width="2" stroke-linejoin="round"><path d="M12 40l34-7 2 6-34 7zM48 40L14 33l-2 6 34 7z" fill="#8a5c3f"/><path d="M30 3c2 9 14 14 13 25-1 8-7 11-13 11s-13-4-13-12c0-6 4-8 5-13 3 2 4 4 4 6 4-4 5-10 4-17z" fill="#e8642c"/></g><path d="M31 18c1 6 7 8 6 14-1 4-4 5-7 5s-7-2-7-6 4-5 4-8c2 1 2 2 2 3 2-2 2-5 2-8z" fill="#ffc658"/></svg>'
+    ).replace(/'/g, '%27') +
+    "'";
+  $('dock').innerHTML = [
+    ['kiln', '태우기'],
+    ['cat', '고양이'],
+    ['owl', '부엉이'],
+    ['moth', '나방'],
+    ['turtle', '거북이'],
+  ]
+    .map(
+      ([k, t]) =>
+        `<button data-k="${k}"><i style="background-image:url(${k === 'kiln' ? FLAME : 'art/' + k + '.png'});${k === 'kiln' ? 'background-size:contain;background-position:center' : k === 'turtle' ? 'background-size:contain;background-position:center' : ''}"></i>${t}</button>`
+    )
+    .join('');
+  $('dock').onclick = e => {
+    const b = e.target.closest('button');
+    if (b && !busy()) {
+      b.blur();
+      visit(b.dataset.k);
+    }
+  };
+  let near = null;
+  $('act').onclick = () => near && !busy() && openPanel(near.k);
+
+  // 대화창
+  const panel = $('panel');
+  let mood = '',
+    weekOff = 0;
+  const closePanel = () => {
+    if (panel.open) panel.close();
+  };
+  function openPanel(k) {
+    sound();
+    path = [];
+    const n = k === 'kiln' ? KILN : NPC[k];
+    $('pName').textContent = n.name;
+    $('pRole').textContent = n.role;
+    $('pArt').src = 'art/' + (k === 'kiln' ? 'sum' + player.c : k) + '.png';
+    $('pSay').textContent = n.says.length ? pick(n.says) : '';
+    for (const s of panel.querySelectorAll('[data-p]')) s.hidden = s.dataset.p !== k;
+    ({
+      kiln() {
+        $('doShred').hidden = !isOn('shredder');
+        $('ask').hidden = !isOn('letters');
+      },
+      cat: drawLetters,
+      owl() {
+        weekOff = 0;
+        drawWeek();
+      },
+      moth: drawShop,
+      turtle() {
+        const n = [...others.values()].filter(o => o.sit).length;
+        $('tea').textContent = n ? `지금 ${n}명이 불 곁에서 쉬고 있네.` : '';
+      },
+    })[k]();
+    if (!panel.open) panel.showModal();
+    panel.scrollTop = 0;
+    if (k === 'kiln') $('worry').focus();
+    else $('pClose').focus();
+  }
+  $('pClose').onclick = closePanel;
+  panel.addEventListener('close', () => document.activeElement?.blur());
+  panel.addEventListener('click', e => {
+    if (e.target === panel) closePanel();
+  });
+
+  /* 가마 */
+  $('moods').innerHTML = MOODS.map(m => `<button aria-pressed="false">${m}</button>`).join('');
+  $('moods').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    mood = mood === b.textContent ? '' : b.textContent;
+    for (const k of $('moods').children) k.setAttribute('aria-pressed', k.textContent === mood);
+  };
+  $('ask').onclick = () => {
+    $('worry').placeholder = pick(ASKS.filter(a => a !== $('worry').placeholder));
+    $('worry').focus();
+  };
+  $('toCat').onclick = () => {
+    const t = $('worry').value;
+    if (t.trim()) {
+      $('letter').value = t;
+      $('worry').value = '';
+    }
+    closePanel();
+    visit('cat');
+  };
+  const fireDialog = $('fire');
+  let run = 0;
+  $('doBurn').onclick = () => ritual('burn');
+  $('doShred').onclick = () => ritual('shred');
+  function ritual(kind) {
+    const t = $('worry').value.trim(),
+      m = mood;
+    $('worry').value = '';
+    closePanel();
+    fireDialog.showModal();
+    $('doneB').hidden = true;
+    $('doneT').textContent = kind === 'burn' ? '타는 중이에요' : '갈아 버리는 중이에요';
+    $('doneP').textContent = '잠시 소리만 들어 보세요.';
+    const id = ++run,
+      pens = document.fonts?.load?.(`26px "Nanum Pen Script"`, t + m) ?? Promise.resolve();
+    Promise.race([pens, new Promise(r => setTimeout(r, 1200))])
+      .catch(() => {})
+      .then(() => {
+        if (id === run && fireDialog.open)
+          (kind === 'burn' ? burnPaper : shredPaper)(t, m, () => done(kind, m));
+      });
+  }
+  fireDialog.addEventListener('close', () => {
+    run++;
+    blaze = 0;
+    document.activeElement?.blur();
+  });
+  $('again').onclick = () => {
+    fireDialog.close();
+    openPanel('kiln');
+  };
+  $('out').onclick = () => fireDialog.close();
+  $('goTea').onclick = () => {
+    fireDialog.close();
+    visit('turtle');
+  };
+  function done(kind, m) {
+    addLog(kind, m);
+    addAsh(3);
+    if (kind === 'burn') {
+      player.burns++;
+      player.burnAt = Date.now();
+      share();
+      flyStar(true);
+    }
+    blaze = 0;
+    updateHud();
+    const c = recent();
+    $('doneT').textContent = kind === 'burn' ? '다 탔어요' : '형체도 없어요';
+    $('doneP').textContent =
+      (kind === 'burn'
+        ? c > 1
+          ? `방금 태운 사람 ${c}명. 당신만 그런 밤이 아니었어요.`
+          : '불씨 하나가 올라가 별이 됐어요.'
+        : '이제 아무도 못 읽어요.') + ' 재 3개를 얻었어요.';
+    $('doneB').hidden = false;
+    $('goTea').focus();
+  }
+  function wrapText(g, t, w) {
+    const out = [];
+    for (const para of t.split('\n')) {
+      let l = '';
+      for (const ch of para) {
+        if (g.measureText(l + ch).width > w) {
+          out.push(l);
+          l = ch.trimStart();
+        } else l += ch;
+      }
+      out.push(l);
+    }
+    return out;
+  }
+  function paper(txt, tag, w, h) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fbf1da';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#dccdae';
+    for (let y = 58; y < h - 10; y += 28) g.fillRect(16, y, w - 32, 1);
+    g.fillStyle = '#43302a';
+    if (tag) {
+      g.font = '22px "Yeon Sung","Malgun Gothic"';
+      g.fillText(tag, 18, 34);
+    }
+    const f = n => {
+      g.font = `${n}px "Nanum Pen Script","Malgun Gothic",cursive`;
+    };
+    f(26);
+    let ls = wrapText(g, txt, w - 38),
+      lh = 28;
+    const max = ((h - 66) / 28) | 0;
+    if (ls.length > max) {
+      lh = Math.max(14, (h - 66) / ls.length);
+      f(lh * 0.95);
+      ls = wrapText(g, txt, w - 38);
+      lh = Math.min(lh, (h - 66) / ls.length);
+    }
+    ls.forEach((l, i) => g.fillText(l, 19, 54 + i * lh));
+    return c;
+  }
+  function burnPaper(txt, tag, end) {
+    const id = ++run,
+      g = $('sheet').getContext('2d', {
+        willReadFrequently: true,
+      }),
+      w = 400,
+      h = 500,
+      px = 50,
+      py = 90,
+      pw = 300,
+      ph = 390,
+      pp = purple(),
+      big = isOn('match') ? 1.5 : 1;
+    g.clearRect(0, 0, w, h);
+    g.drawImage(paper(txt, tag, pw, ph), px, py);
+    const base = g.getImageData(0, 0, w, h),
+      out = g.createImageData(w, h),
+      s = base.data,
+      o = out.data,
+      when = new Float32Array(w * h);
+    const gw = 34,
+      gh = 42,
+      a = Float32Array.from(
+        {
+          length: gw * gh,
+        },
+        Math.random
+      ),
+      sm = (x, y) => {
+        const i = x | 0,
+          j = y | 0,
+          u = x - i,
+          v = y - j,
+          p = u * u * (3 - 2 * u),
+          q = v * v * (3 - 2 * v),
+          k = j * gw + i;
+        return (a[k] * (1 - p) + a[k + 1] * p) * (1 - q) + (a[k + gw] * (1 - p) + a[k + gw + 1] * p) * q;
+      },
+      cx = random(290, 110);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        when[y * w + x] =
+          clamp(Math.hypot((x - cx) * 0.75, h - 20 - y) / 480, 0, 1) * 0.86 +
+          sm(x / 42, y / 42) * 0.13 +
+          sm(x / 14, y / 14) * 0.05 +
+          0.03;
+    const dur = calm ? 6000 : isOn('match') ? 8000 : 10000,
+      t0 = performance.now(),
+      em = [];
+    blaze = 1;
+    requestAnimationFrame(function frame(now) {
+      if (id !== run) return;
+      const t = (Math.max(0, now - t0) / dur) * 1.1;
+      for (let i = 0, k = 0; i < when.length; i++, k += 4) {
+        const al = s[k + 3],
+          d = when[i] - t;
+        if (!al || d < 0) {
+          o[k + 3] = 0;
+          continue;
+        }
+        let r = s[k],
+          G = s[k + 1],
+          b = s[k + 2];
+        if (d < 0.009) {
+          if (pp) {
+            r = 205;
+            G = 120;
+            b = 255;
+          } else {
+            r = 255;
+            G = 190 - d * 9000;
+            b = 70;
+          }
+        } else if (d < 0.035) {
+          r = 38;
+          G = 20;
+          b = 16;
+        } else if (d < 0.13) {
+          const m = (d - 0.035) / 0.095;
+          r = r * m + 70 * (1 - m);
+          G = G * m + 38 * (1 - m);
+          b = b * m + 22 * (1 - m);
+        }
+        o[k] = r;
+        o[k + 1] = G;
+        o[k + 2] = b;
+        o[k + 3] = al;
+      }
+      g.putImageData(out, 0, 0);
+      if (!calm && t < 1)
+        for (let n = 0; n < 34 * big; n++) {
+          const x = random(px + pw, px) | 0,
+            y = random(py + ph, py) | 0;
+          if (Math.abs(when[y * w + x] - t) < 0.012)
+            em.push({
+              x,
+              y,
+              l: 1,
+              v: random(2.2, 0.8) * big,
+              w: random(6),
+              s: random(17, 6) * big,
+            });
+        }
+      g.globalCompositeOperation = 'lighter';
+      for (let i = em.length; i--;) {
+        const e = em[i];
+        e.y -= e.v;
+        e.x += Math.sin((e.w += 0.12)) * 0.7;
+        e.l -= 0.022;
+        if (e.l <= 0) {
+          em.splice(i, 1);
+          continue;
+        }
+        const r = e.s * e.l;
+        g.globalAlpha = e.l * 0.8;
+        g.drawImage(
+          glowImage(pp ? (e.l > 0.6 ? '#d9a6ff' : '#7a35ff') : e.l > 0.6 ? '#ffc04d' : '#ff5a1e'),
+          e.x - r,
+          e.y - r * 1.4,
+          r * 2,
+          r * 2.8
+        );
+      }
+      g.globalAlpha = 1;
+      g.globalCompositeOperation = 'source-over';
+      if (t < 1.12) requestAnimationFrame(frame);
+      else {
+        g.clearRect(0, 0, w, h);
+        end();
+      }
+    });
+  }
+  function shredPaper(txt, tag, end) {
+    const id = ++run,
+      g = $('sheet').getContext('2d'),
+      pg = paper(txt, tag, 190, 250),
+      t0 = performance.now(),
+      dur = 7000,
+      bits = [];
+    let last = 0,
+      turnT = 0,
+      lastN = t0;
+    requestAnimationFrame(function frame(now) {
+      if (id !== run) return;
+      const t = Math.max(0, now - t0) / dur,
+        dt = Math.min(0.05, (now - lastN) / 1000);
+      lastN = now;
+      g.clearRect(0, 0, 400, 500);
+      const k = clamp(t * 1.05, 0, 1),
+        jig = calm ? 0 : Math.sin(now * 0.05) * 1.2 * (t < 1);
+      g.drawImage(images.shredder, 70 + jig, 150, 250, 266);
+      if (k < 1) {
+        g.save();
+        g.beginPath();
+        g.moveTo(130 + jig, 0);
+        g.lineTo(250 + jig, 0);
+        g.lineTo(250 + jig, 233);
+        g.lineTo(130 + jig, 207);
+        g.clip();
+        g.transform(1, 0.2, 0, 1, 141 + jig, 60 + k * 150);
+        g.drawImage(pg, 0, 0, 96, 150);
+        g.restore();
+      }
+      if (t < 1) {
+        if (now - last > 38) {
+          last = now;
+          bits.push({
+            x: random(225, 110),
+            y: 392,
+            vx: random(30, -30),
+            v: random(60, 20),
+            r: random(3),
+            w: random(5, -5),
+            h: random(46, 20),
+            t: 0,
+          });
+          if (AC?.state === 'running' && now - turnT > 95) {
+            turnT = now;
+            playNoise(0.07, random(2400, 1200), 1, 0.5, master);
+            playNoise(0.02, 420, 3, 0.8, master);
+          }
+        }
+      }
+      for (let i = bits.length; i--;) {
+        const b = bits[i];
+        b.t += dt;
+        b.v += 150 * dt;
+        b.y += b.v * dt;
+        b.x += b.vx * dt;
+        b.r += b.w * dt;
+        if (b.y > 540) {
+          bits.splice(i, 1);
+          continue;
+        }
+        g.save();
+        g.translate(b.x, b.y);
+        g.rotate(b.r * 0.5);
+        g.fillStyle = '#fbf1da';
+        g.fillRect(-3, 0, 6, b.h);
+        g.fillStyle = '#43302a55';
+        for (let y = 5; y < b.h - 3; y += 8) g.fillRect(-2, y, 4, 2);
+        g.restore();
+      }
+      if (t < 1.2) requestAnimationFrame(frame);
+      else end();
+    });
+  }
+
+  /* 고양이 */
+  const opens = t => {
+    const d = new Date(t);
+    if (d.getHours() >= 7) d.setDate(d.getDate() + 1);
+    d.setHours(7, 0, 0, 0);
+    return d;
+  };
+  const day = t => {
+    const d = new Date(t);
+    return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+  };
+  function drawLetters() {
+    const u = $('letters');
+    u.textContent = '';
+    for (const l of [...letters].reverse()) {
+      const li = document.createElement('li'),
+        d = document.createElement('div'),
+        h = document.createElement('small'),
+        b = document.createElement('button'),
+        o = opens(l.at),
+        ok = l.k === 'keep' || Date.now() >= o;
+      h.textContent =
+        l.k === 'keep' ? `${day(l.at)}에 보관` : ok ? `${day(l.at)}의 내가 보낸 편지` : `${day(l.at)}에 보냄`;
+      d.append(h, ok ? String(l.text) : `봉해져 있어요. ${day(o)} 아침 7시에 열려요.`);
+      b.textContent = ok ? '태우러 가기' : '버리기';
+      b.onclick = () => {
+        letters = letters.filter(k => k !== l);
+        save('letters', letters);
+        if (ok) {
+          $('worry').value = String(l.text).slice(0, 300);
+          closePanel();
+          visit('kiln');
+        } else drawLetters();
+      };
+      li.append(d, b);
+      u.append(li);
+    }
+  }
+  function post(k) {
+    const t = $('letter').value.trim();
+    if (!t) {
+      $('catMsg').textContent = '한 줄이라도 적어 주시면 맡아 둘게요.';
+      $('letter').focus();
+      return;
+    }
+    letters.push({
+      at: Date.now(),
+      k,
+      text: t,
+    });
+    if (!save('letters', letters)) {
+      letters.pop();
+      $('catMsg').textContent = '이 브라우저에서는 편지를 보관할 수 없어요.';
+      return;
+    }
+    $('letter').value = '';
+    addLog(k);
+    addAsh(2);
+    $('catMsg').textContent =
+      (k === 'send'
+        ? `접수했어요. ${day(opens(Date.now()))} 아침 7시에 배달할게요.`
+        : '가방 안쪽에 잘 넣어 뒀어요.') + ' 재 2개를 얻었어요.';
+    drawLetters();
+  }
+  $('send').onclick = () => post('send');
+  $('keep').onclick = () => post('keep');
+
+  /* 부엉이 */
+  const monday = o => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + o * 7);
+    return d;
+  };
+  function drawWeek() {
+    const a = monday(weekOff),
+      days = Array.from(
+        {
+          length: 7,
+        },
+        (_, i) => {
+          const d = new Date(a);
+          d.setDate(d.getDate() + i);
+          return d;
+        }
+      ),
+      z = new Date(a);
+    z.setDate(z.getDate() + 7);
+    const L = burnLog.filter(l => l.at >= +a && l.at < +z),
+      K = [
+        ['burn', '태운 종이', 'var(--clay)'],
+        ['send', '내일로 보낸 글', 'var(--post)'],
+        ['keep', '보관한 글', 'var(--moss)'],
+      ],
+      is = (l, k) => l.k === k || (k === 'burn' && l.k === 'shred'),
+      n = k => L.filter(l => is(l, k)).length;
+    $('wPrev').setAttribute('aria-pressed', weekOff < 0);
+    $('wNow').setAttribute('aria-pressed', !weekOff);
+    const b = n('burn'),
+      s = n('send'),
+      r = L.filter(l => l.k === 'rest').length,
+      w = weekOff ? '지난주' : '이번 주';
+    $('pSay').textContent = L.length
+      ? `${w} 기록이오. ${b}장을 태웠고, ${s}통은 내일의 자신에게 보냈소.${r ? ` 거북이 곁에서 ${r}번 쉬었구려.` : ''}`
+      : weekOff
+        ? '지난주 장부는 비어 있소.'
+        : '이번 주 장부는 아직 비어 있소. 첫 줄을 기다리는 중이오.';
+    $('sum').innerHTML = K.map(
+      ([k, t, c]) => `<div style="color:${c}"><b>${n(k)}</b><span>${t}</span></div>`
+    ).join('');
+    const per = days.map(d => {
+        const e = new Date(d);
+        e.setDate(e.getDate() + 1);
+        return K.map(([k]) => L.filter(l => is(l, k) && l.at >= +d && l.at < +e).length);
+      }),
+      max = Math.max(4, ...per.map(p => p[0] + p[1] + p[2])),
+      today = new Date().toDateString();
+    $('week').innerHTML = per
+      .map(
+        (p, i) =>
+          `<div><div class="col">${p
+            .map((v, j) =>
+              v
+                ? `<i title="${K[j][1]} ${v}" style="height:${(v / max) * 100}%;background:${K[j][2]}"></i>`
+                : ''
+            )
+            .reverse()
+            .join(
+              ''
+            )}</div><span class="${days[i].toDateString() === today ? 'today' : ''}">${'월화수목금토일'[i]}</span></div>`
+      )
+      .join('');
+    const m = MOODS.map(k => [k, L.filter(l => l.m === k).length])
+      .filter(k => k[1])
+      .sort((a, b) => b[1] - a[1]);
+    $('moodLine').textContent = m.length ? '가져온 감정: ' + m.map(k => `${k[0]} ${k[1]}`).join(', ') : '';
+  }
+  $('wPrev').onclick = () => {
+    weekOff = -1;
+    drawWeek();
+  };
+  $('wNow').onclick = () => {
+    weekOff = 0;
+    drawWeek();
+  };
+
+  /* 나방 */
+  function drawShop() {
+    $('purse').textContent = `가진 재 ${ashCount}개`;
+    $('shop').innerHTML = ITEMS.map(i => {
+      const o = ownedItems[i.id];
+      return `<li><img src="art/${i.id}.png" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${o == null && ashCount >= i.cost ? 'go' : ''}" ${o == null && ashCount < i.cost ? 'disabled' : ''}>${o == null ? `재 ${i.cost}개` : o ? '쓰는 중' : '꺼 둠'}</button></li>`;
+    }).join('');
+  }
+  $('shop').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const i = ITEMS.find(k => k.id === b.dataset.i);
+    if (ownedItems[i.id] == null) {
+      if (ashCount < i.cost) return;
+      addAsh(-i.cost);
+      ownedItems[i.id] = 1;
+      $('pSay').textContent = `${i.name}, 잘 골랐어요. 바로 켜 뒀어요.`;
+    } else ownedItems[i.id] = ownedItems[i.id] ? 0 : 1;
+    save('own', ownedItems);
+    drawShop();
+    $('shop').querySelector(`[data-i=${i.id}]`).focus();
+  };
+
+  /* 거북이 */
+  function sitDown(timed) {
+    closePanel();
+    const free = world.seats.filter(
+        q => ![...others.values()].some(o => o.sit && Math.hypot(o.tx - q.x, o.tz - q.z) < 0.7)
+      ),
+      p = free[0] || pick(world.seats);
+    walkTo(p.x, p.z, () => {
+      player.x = p.x;
+      player.z = p.z;
+      player.face = p.ry;
+      player.sit = 1;
+      player.sp = 0;
+      rest = {
+        timed,
+        t0: performance.now(),
+        step: -1,
+        breath: 0,
+        over: false,
+      };
+      for (const i of ['dock', 'act', 'pat', 'help']) $(i).hidden = true;
+      $('rest').hidden = false;
+      $('ring').hidden = !timed;
+      $('restT').textContent = timed ? '' : '아무것도 안 해도 괜찮아요.';
+      share();
+      updateHud();
+      $('stand').focus({
+        preventScroll: true,
+      });
+      if (timed) bell();
+    });
+  }
+  $('r3').onclick = () => sitDown(true);
+  $('r0').onclick = () => sitDown(false);
+  function stand() {
+    rest = null;
+    player.sit = 0;
+    $('rest').hidden = true;
+    $('help').hidden = $('dock').hidden = $('pat').hidden = false;
+    document.activeElement?.blur();
+    share();
+    updateHud();
+  }
+  $('stand').onclick = stand;
+  function tickRest(now) {
+    if (!rest?.timed || rest.over) return;
+    const t = Math.max(0, now - rest.t0) / 1000,
+      left = 180 - t;
+    if (left <= 0) {
+      rest.over = true;
+      rest.breath = 0;
+      bell();
+      setTimeout(bell, 1600, 396);
+      addLog('rest');
+      addAsh(5);
+      $('ring').hidden = true;
+      $('restT').textContent = '3분이 지났어요. 재 5개를 얻었어요. 더 앉아 있어도 돼요.';
+      return;
+    }
+    const c = t % 10,
+      inn = c < 4,
+      k = inn ? c / 4 : 1 - (c - 4) / 6,
+      e = k * k * (3 - 2 * k),
+      step = Math.floor(t / 10) * 2 + (inn ? 0 : 1);
+    rest.breath = e;
+    $('ring').firstElementChild.style.transform = `scale(${calm ? 0.9 : 0.5 + 0.5 * e})`;
+    $('breath').textContent = (inn ? '들이쉬고 ' : '내쉬고 ') + Math.ceil(inn ? 4 - c : 10 - c);
+    const l = Math.ceil(left);
+    const lt = `${(l / 60) | 0}분 ${String(l % 60).padStart(2, '0')}초 남음`;
+    if ($('restT').textContent !== lt) $('restT').textContent = lt;
+    if (step !== rest.step) {
+      rest.step = step;
+      if (isOn('incense') && step) bell(inn ? 660 : 440, 0.05);
+    }
+  }
+
+  // 입장
+  $('scarves').insertAdjacentHTML(
+    'beforeend',
+    SCOL.map(
+      (c, i) =>
+        `<button type="button" style="background:${c}" data-c="${i}" aria-label="${SCARF[i]}" aria-pressed="${i === player.c}"></button>`
+    ).join('')
+  );
+  const wear = i => {
+    player.c = i;
+    hero?.color(i);
+    $('mine').src = `art/sum${i}.png`;
+    for (const k of $('scarves').querySelectorAll('button'))
+      k.setAttribute('aria-pressed', +k.dataset.c === i);
+  };
+  wear(player.c);
+  $('scarves').onclick = e => {
+    const b = e.target.closest('button');
+    if (b) wear(+b.dataset.c);
+  };
+  $('nick').value = player.nick;
+  function enter() {
+    player.nick = $('nick').value.trim();
+    save('nick', player.nick);
+    save('scarf', player.c);
+    inside = true;
+    hero.o.visible = true;
+    $('intro').hidden = true;
+    entered = performance.now();
+    $('help').hidden = $('pat').hidden = $('dock').hidden = false;
+    document.activeElement?.blur();
+    share();
+  }
+  $('enter').onsubmit = e => {
+    e.preventDefault();
+    sound();
+    enter();
+  };
+
+  // 매 프레임
+  const SPOTS = [
+    {
+      k: 'kiln',
+      x: 0,
+      z: -4,
+      r: 4.6,
+      t: '종이 태우기',
+    },
+    {
+      k: 'cat',
+      ...NPC.cat,
+      r: 3,
+      t: '고양이에게 맡기기',
+    },
+    {
+      k: 'owl',
+      ...NPC.owl,
+      r: 3,
+      t: '기록 보기',
+    },
+    {
+      k: 'moth',
+      ...NPC.moth,
+      r: 3,
+      t: '가게 구경하기',
+    },
+    {
+      k: 'turtle',
+      ...NPC.turtle,
+      r: 3.4,
+      t: '거북이 곁에서 쉬기',
+    },
+  ];
+  let last = 0,
+    entered = -1e9;
+  const angle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+  const WALK = 2.5,
+    RUN = 5;
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const s = now / 1000;
+    let ix = 0,
+      iy = 0,
+      want = 0,
+      head = null;
+    if (!busy()) {
+      for (const k in keys)
+        if (dir[k]) {
+          ix += dir[k][0];
+          iy += dir[k][1];
+        }
+      if (ix || iy) {
+        const l = Math.hypot(ix, iy),
+          y = world.view.yaw;
+        ix /= l;
+        iy /= l;
+        head = Math.atan2(Math.cos(y) * ix + Math.sin(y) * iy, -Math.sin(y) * ix + Math.cos(y) * iy);
+        want = keys.shift ? RUN : WALK;
+        player.face = null;
+      } else if (path.length) {
+        const [x, z] = path[0],
+          d = Math.hypot(x - player.x, z - player.z);
+        head = Math.atan2(x - player.x, z - player.z);
+        want = jog ? RUN : WALK;
+        if (path.length === 1) want = Math.min(want, Math.sqrt(d * 9) + 0.25);
+      }
+    }
+    player.sp += (want - player.sp) * (1 - Math.exp(-(want > player.sp ? 6 : 11) * dt));
+    if (player.sp < 0.03) player.sp = 0;
+    if (head !== null) {
+      player.ry = angle(player.ry, head, 1 - Math.exp(-11 * dt));
+      const step = player.sp * dt;
+      if (path.length && !ix && !iy) {
+        const [x, z] = path[0],
+          d = Math.hypot(x - player.x, z - player.z);
+        if (d <= Math.max(step, 0.04)) {
+          player.x = x;
+          player.z = z;
+          path.shift();
+          if (!path.length) {
+            player.sp = 0;
+            if (arrive) {
+              const f = arrive;
+              arrive = null;
+              f();
+            }
+          }
+        } else {
+          player.x += ((x - player.x) / d) * step;
+          player.z += ((z - player.z) / d) * step;
+        }
+      } else {
+        const go = a => {
+          const x = player.x + Math.sin(a) * step,
+            z = player.z + Math.cos(a) * step;
+          if (!world.free(x, z)) return false;
+          player.x = x;
+          player.z = z;
+          return true;
+        };
+        if (!go(player.ry) && ![0.5, -0.5, 1, -1, 1.4, -1.4].some(a => go(player.ry + a))) player.sp = 0;
+      }
+    } else if (player.face != null) player.ry = angle(player.ry, player.face, 1 - Math.exp(-8 * dt));
+    if (inside)
+      hero.update(
+        dt,
+        s,
+        {
+          x: player.x,
+          z: player.z,
+          ry: player.ry,
+          speed: head === null ? 0 : player.sp,
+          sit: player.sit,
+        },
+        (q, run) => {
+          footstep(q, run);
+          if (!calm)
+            world.puff(
+              player.x + Math.cos(player.ry) * q * -0.15,
+              player.z - Math.sin(player.ry) * q * -0.15
+            );
+        }
+      );
+    for (const o of others.values()) {
+      const k = 1 - Math.exp(-8 * dt),
+        dx = (o.tx - o.x) * k,
+        dz = (o.tz - o.z) * k;
+      o.x += dx;
+      o.z += dz;
+      const v = Math.hypot(dx, dz) / Math.max(dt, 0.001);
+      o.sp += ((v > 0.12 ? Math.min(v, 6) : 0) - o.sp) * (1 - Math.exp(-10 * dt));
+      o.ry = angle(o.ry, o.tr, k);
+      o.a.update(dt, s, {
+        x: o.x,
+        z: o.z,
+        ry: o.ry,
+        speed: o.sp,
+        sit: o.sit,
+      });
+    }
+    near = null;
+    if (!busy() && !path.length) {
+      let b = 1;
+      for (const p of SPOTS) {
+        const d = Math.hypot(player.x - p.x, player.z - p.z) / p.r;
+        if (d < b) {
+          b = d;
+          near = p;
+        }
+      }
+    }
+    const a = $('act');
+    if (a.hidden === !!near) a.hidden = !near;
+    if (near && a.textContent !== near.t) a.textContent = near.t;
+    tickRest(now);
+    tickSound(now);
+    world.tick(dt, s, {
+      x: player.x,
+      z: player.z,
+      ry: player.ry,
+      speed: player.sp,
+      mode: !inside ? 'intro' : rest ? 'rest' : fireDialog.open ? 'burn' : 'play',
+      settle: 2 + Math.min(8, (now - entered) / 300),
+      goal: path.length ? path[path.length - 1] : null,
+      blaze,
+      breath: rest?.breath || 0,
+      match: isOn('match'),
+      purple: purple(),
+      incense: isOn('incense'),
+      stars,
+    });
+  }
+  ready.then(
+    () => {
+      $('start').disabled = false;
+      $('start').textContent = '마을로 들어가기';
+      requestAnimationFrame(t => {
+        last = t;
+        tick(t);
+      });
+    },
+    e => {
+      console.error(e);
+      $('start').textContent = '이 기기에서 3D 마을을 열지 못했어요. 새로고침해 주세요.';
+    }
+  );
+})();

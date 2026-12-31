@@ -1,0 +1,28 @@
+# 감정소각장
+
+마음에 걸린 일을 종이에 적어 모닥불에 태우는, 밤의 한옥 마을입니다.
+`index.html`을 열면 바로 실행됩니다. 글꼴만 인터넷에서 불러옵니다.
+
+## 자주 고치는 곳
+
+| 바꾸고 싶은 것 | 파일 |
+|---|---|
+| NPC 대사, 상점 물건과 가격, 질문 목록 | `js/settings.js` |
+| 색, 버튼, 대화창 모양 | `css/style.css` |
+| 소리, 편지, 기록, 태우기 동작 | `js/app.js` |
+| 건물, 등불, 나무 배치 | `js/world/07-buildings.js` |
+| NPC 생김새 | `js/world/08-npc.js` |
+| 하늘색 | `js/world/04-sky.js` |
+
+`js/world` 파일은 번호 순서대로 불러오며, 앞 파일의 값을 뒤 파일이 씁니다.
+
+## 알아 둘 것
+
+- 태운 글은 저장하지 않습니다. 고양이에게 맡긴 편지와 기록은 방문자 브라우저에만 남습니다.
+- 접속자 표시는 서버를 붙여야 작동합니다. 자리는 `js/app.js`의 `connectRoom`입니다.
+- 화질은 자동으로 조절됩니다. 고정하려면 주소 뒤에 `?q=0`(낮음), `?q=1`, `?q=2`(높음)를 붙입니다.
+
+## 사용한 외부 자료
+
+- three.js 0.170 (MIT License): `lib/three-kit.min.js`
+- Yeon Sung, Gowun Dodum, Nanum Pen Script (SIL Open Font License): Google Fonts
