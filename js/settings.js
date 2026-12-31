@@ -95,6 +95,10 @@ const WORLD_FILES = [
   '12-loop.js',
 ];
 
-/* 소리. 녹음 파일을 쓰려면 sound 폴더에 넣고 경로를 적는다. 예: 'sound/fire.mp3'
-   비워 두면 만들어진 소리가 나온다. musicVolume은 0(안 들림)~1 */
-const SOUND = { fireFile: '', musicFile: '', musicVolume: 0.7 };
+/* 소리. volume은 0(안 들림)~1(가장 크게).
+   loop는 이음매 없이 되풀이할 길이(초)다. 다른 파일로 바꿀 때는 loop를 지우면 처음부터 끝까지 되풀이한다 */
+const SOUND = {
+  fire: { file: 'sound/fire.mp3', volume: 0.5, loop: 70 },
+  wind: { file: 'sound/wind.mp3', volume: 0.22, loop: 54 },
+  music: { file: 'sound/music.mp3', volume: 0.24 },
+};

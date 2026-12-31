@@ -10,8 +10,8 @@
 | NPC 대사, 상점 물건과 가격, 질문 목록 | `js/settings.js` |
 | 색, 버튼, 대화창 모양 | `css/style.css` |
 | 편지, 기록, 태우기 동작 | `js/app.js` |
-| 모닥불 소리, 발소리, 배경음악 | `js/sound.js` |
-| 녹음 파일로 바꾸기, 음악 크기 | `js/settings.js` 맨 아래 `SOUND` |
+| 모닥불, 바람, 음악의 크기와 파일 | `js/settings.js` 맨 아래 `SOUND` |
+| 발소리, 종소리, 거리에 따른 불소리 | `js/sound.js` |
 | 건물, 등불, 나무 배치 | `js/world/07-buildings.js` |
 | NPC 생김새 | `js/world/08-npc.js` |
 | 하늘색 | `js/world/04-sky.js` |
@@ -28,3 +28,5 @@
 
 - three.js 0.170 (MIT License): `lib/three-kit.min.js`
 - Yeon Sung, Gowun Dodum, Nanum Pen Script (SIL Open Font License): Google Fonts
+- 배경음악 `sound/music.mp3`: avelinemusic, Calm Guitar (받은 파일 이름 기준)
+- 모닥불 `sound/fire.mp3`, 바람 `sound/wind.mp3`: moodist 프로젝트(github.com/remvze/moodist)에 실린 녹음을 다듬음. 그 프로젝트는 소리의 출처를 Pixabay Content License 또는 CC0로 밝히고 있음
