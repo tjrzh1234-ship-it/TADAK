@@ -98,7 +98,11 @@ const WORLD_FILES = [
 /* 소리. volume은 0(안 들림)~1(가장 크게).
    loop는 이음매 없이 되풀이할 길이(초)다. 다른 파일로 바꿀 때는 loop를 지우면 처음부터 끝까지 되풀이한다 */
 const SOUND = {
-  fire: { file: 'sound/fire.mp3', volume: 0.5, loop: 70 },
+  fire: { file: 'sound/fire.mp3', volume: 0.425, loop: 70 },
   wind: { file: 'sound/wind.mp3', volume: 0.22, loop: 54 },
-  music: { file: 'sound/music.mp3', volume: 0.24 },
+  music: { file: 'sound/music.mp3', volume: 0.252 },
 };
+
+/* 여러 명이 같이 들어오는 서버(Supabase). url과 key를 적으면 켜지고, 비우면 혼자 있는 마을이 된다.
+   key에는 공개해도 되는 publishable 키만 넣는다. secret 키는 절대 넣지 않는다 */
+const SERVER = { url: '', key: '', room: 'village' };

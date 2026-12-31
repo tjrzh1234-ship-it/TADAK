@@ -17,10 +17,13 @@ function tick(dt, s, st) {
   const fl = calm ? 1 : 0.9 + 0.07 * Math.sin(s * 11) + 0.05 * Math.sin(s * 17.3) + 0.04 * Math.sin(s * 5.1);
   heat += ((st.match ? 0.4 : 0) + st.blaze + st.breath * 0.5 - heat) * Math.min(1, dt * 2);
   for (const sheet of bigFire.concat(smallFire)) {
-    const { time, purple, power } = sheet.material.uniforms;
+    const { time, purple, power, fade } = sheet.material.uniforms;
     time.value = s * (calm ? 0.3 : 1);
     purple.value = purpleMix;
     power.value = heat;
+    // 카메라가 불 속으로 들어가면 불길이 화면을 덮지 않게 옅어진다
+    const away = Math.hypot(cam.position.x - sheet.position.x, cam.position.z - sheet.position.z);
+    fade.value = 0.06 + 0.94 * smoothStep(1.4, 3.6, away);
     sheet.rotation.y = Math.atan2(cam.position.x - sheet.position.x, cam.position.z - sheet.position.z);
   }
   // 겹마다 따로 커졌다 작아졌다 한다
@@ -254,4 +257,5 @@ const World = {
   puff: puffAt,
   view,
   seats: SEATS,
+  logSeats: LOG_SEATS,
 };

@@ -24,14 +24,15 @@
   const player = {
     nick: load('nick', ''),
     c: clamp(load('scarf', 0) | 0, 0, 4),
-    x: 0,
-    z: 15,
+    x: Math.random() * 2.4 - 1.2,
+    z: 14 + Math.random() * 1.8,
     ry: Math.PI,
     sp: 0,
     sit: 0,
     burns: 0,
     burnAt: 0,
     pats: 0,
+    glide: null,
   };
   let burnLog = load('log', []),
     letters = load('letters', []),
@@ -103,7 +104,10 @@
     world = World;
     World.onTap = (k, x, z) => {
       if (busy()) return;
-      k === 'ground' ? walkTo(x, z) : visit(k);
+      if (k !== 'ground') return visit(k);
+      // 통나무를 누르면 가서 앉는다
+      const seat = world.logSeats.find(q => Math.hypot(q.x - x, q.z - z) < 0.75);
+      seat ? sitOnLog(seat) : walkTo(x, z);
     };
     hero = world.avatar(player.c, '', true);
     hero.o.visible = false;
@@ -206,6 +210,7 @@
   // 실시간 접속
   let room = null,
     lastSent = '';
+  // a(아바타)가 없으면 접속은 했지만 아직 자리를 모르는 사람
   const others = new Map(),
     burns = new Map();
   function recent() {
@@ -219,94 +224,115 @@
     $('burned').textContent = c ? `방금 태운 사람 ${c}명` : '아직 태운 사람이 없어요';
     const sit = [...others.values()].filter(o => o.sit).length + (player.sit ? 1 : 0);
     $('here').textContent =
-      (room ? `지금 마을에 ${1 + others.size}명` : '지금 마을에 나 혼자') +
-      (sit && room ? `, 쉬는 중 ${sit}명` : '');
+      (others.size ? `지금 마을에 ${1 + others.size}명` : '지금 마을에 나 혼자') +
+      (sit && others.size ? `, 쉬는 중 ${sit}명` : '');
   }
-  function share() {
-    if (!room || !inside) return;
-    const p = {
-        n: player.nick || '지나가던 숯',
-        c: player.c,
-        x: +player.x.toFixed(2),
-        z: +player.z.toFixed(2),
-        r: +player.ry.toFixed(2),
-        s: player.sit,
-        b: player.burns,
-        t: player.burnAt,
-        p: player.pats,
-        f: isOn('potion') ? 1 : 0,
-      },
-      s = JSON.stringify(p);
-    if (s !== lastSent) {
-      lastSent = s;
-      room.presence(p).catch(() => {});
-    }
+
+  /* 내 상태 보내기. 적은 글은 보내지 않는다.
+     무료 서버는 1초에 100건까지라서, 사람이 많을수록 뜸하게 보내고 받는 쪽이 사이를 이어 그린다 */
+  let sentAt = 0,
+    lastMotion = '';
+  function share(force) {
+    if (!room?.online || !inside || !others.size) return;
+    const walking = player.sp > 0.3;
+    const state = {
+      n: player.nick || '지나가던 숯',
+      c: player.c,
+      x: +player.x.toFixed(2),
+      z: +player.z.toFixed(2),
+      r: +player.ry.toFixed(1),
+      v: walking ? +player.sp.toFixed(1) : 0,
+      s: player.sit,
+      b: player.burns,
+      t: player.burnAt,
+      p: player.pats,
+      f: isOn('potion') ? 1 : 0,
+    };
+    const text = JSON.stringify(state);
+    if (!force && text === lastSent) return;
+    // 멈추거나 앉거나 태운 것은 바로, 걷는 중에는 간격을 두고 알린다
+    const motion = [walking, state.s, state.b, state.p, state.f].join();
+    const now = Date.now();
+    const gap = motion === lastMotion ? 400 + 60 * others.size : 100;
+    if (!force && now - sentAt < gap) return;
+    sentAt = now;
+    lastSent = text;
+    lastMotion = motion;
+    room.send(state).catch(() => {});
   }
+
   const speak = (o, t) => o?.say(t);
-  function peersChanged({ peers, left }) {
-    if (!world) {
-      ready.then(() =>
-        peersChanged({
-          peers,
-          left,
-        })
-      );
+  function peerLeft(id) {
+    others.get(id)?.a.remove();
+    others.delete(id);
+    updateHud();
+  }
+  // 다른 사람이 보낸 값은 믿지 않고 하나씩 범위를 확인해서 쓴다
+  function peerState(id, d) {
+    if (!world || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
+    const n = String(d.n || '지나가던 숯').slice(0, 10),
+      c = clamp(toNumber(d.c) | 0, 0, 4),
+      x = clamp(d.x, -30, 30),
+      z = clamp(d.z, -26, 26);
+    let o = others.get(id);
+    if (!o?.a) {
+      if (others.size >= 40 && !o) return;
+      o = { a: world.avatar(c, n, false), n, c, x, z, ry: toNumber(d.r), sp: 0, b: toNumber(d.b), p: toNumber(d.p) };
+      others.set(id, o);
+    }
+    if (o.n !== n) o.a.label((o.n = n));
+    if (o.c !== c) o.a.color((o.c = c));
+    Object.assign(o, {
+      tx: x,
+      tz: z,
+      tr: toNumber(d.r),
+      v: clamp(toNumber(d.v), 0, 6),
+      at: performance.now(),
+      sit: clamp(toNumber(d.s) | 0, 0, 2),
+      f: d.f === 1,
+    });
+    if (toNumber(d.t) > 0) burns.set(id, Math.min(Date.now(), d.t));
+    if (toNumber(d.b) > o.b) {
+      o.b = d.b;
+      burns.set(id, Date.now());
+      flyStar(false);
+      speak(o.a, '한 장 태웠어요');
+    }
+    if (toNumber(d.p) > o.p) {
+      o.p = d.p;
+      speak(o.a, '토닥토닥');
+    }
+    updateHud();
+  }
+  // 서버 주소가 없거나 접속이 안 되면 혼자 있는 마을로 그대로 쓴다
+  async function connect() {
+    if (!SERVER.url || !SERVER.key || room) return;
+    try {
+      await loadScript('lib/realtime.min.js');
+      await loadScript('js/room.js');
+    } catch {
       return;
     }
-    for (const p of left) {
-      others.get(p.peer)?.a.remove();
-      others.delete(p.peer);
-    }
-    for (const p of peers) {
-      const d = p.presence;
-      if (p.sameTab || p.kind !== 'viewer' || !Number.isFinite(d.x)) continue;
-      let o = others.get(p.peer);
-      const n = String(d.n || '지나가던 숯').slice(0, 10),
-        c = clamp(toNumber(d.c) | 0, 0, 4);
-      if (!o) {
-        o = {
-          a: world.avatar(c, n, false),
-          n,
-          c,
-          x: clamp(toNumber(d.x), -30, 30),
-          z: clamp(toNumber(d.z), -26, 26),
-          ry: toNumber(d.r),
-          sp: 0,
-          b: toNumber(d.b),
-          p: toNumber(d.p),
-        };
-        others.set(p.peer, o);
-      }
-      if (o.n !== n) o.a.label((o.n = n));
-      if (o.c !== c) o.a.color((o.c = c));
-      Object.assign(o, {
-        tx: clamp(toNumber(d.x), -30, 30),
-        tz: clamp(toNumber(d.z), -26, 26),
-        tr: toNumber(d.r),
-        sit: d.s ? 1 : 0,
-        f: d.f === 1,
-      });
-      if (toNumber(d.t) > 0) burns.set(p.peer, Math.min(Date.now(), d.t));
-      if (toNumber(d.b) > o.b) {
-        o.b = d.b;
-        burns.set(p.peer, Date.now());
-        flyStar(false);
-        speak(o.a, '한 장 태웠어요');
-      }
-      if (toNumber(d.p) > o.p) {
-        o.p = d.p;
-        speak(o.a, '토닥토닥');
-      }
-    }
-    updateHud();
+    const known = id => {
+      if (others.size < 40 && !others.has(id)) others.set(id, {});
+    };
+    room = openRoom({
+      onJoin(id) {
+        known(id);
+        // 새로 온 사람에게 내 자리를 알려 준다. 여럿이 한꺼번에 보내지 않게 조금씩 어긋나게 한다
+        setTimeout(share, 100 + Math.random() * 600, true);
+        updateHud();
+      },
+      onLeave: peerLeft,
+      onState: peerState,
+      onOnline(ids) {
+        for (const id of [...others.keys()]) if (!ids.includes(id)) peerLeft(id);
+        ids.forEach(known);
+        updateHud();
+      },
+    });
   }
-  /* 접속 서버를 붙일 자리. room은 presence(내 상태) 함수를 가져야 하고, 다른 사람의 상태가 오면 peersChanged({peers,left})를 부른다 */
-  function connectRoom(r) {
-    room = r;
-    updateHud();
-    share();
-  }
-  setInterval(share, 120);
+  setInterval(share, 100);
   setInterval(updateHud, 5000);
   updateHud();
   $('pat').onclick = () => {
@@ -327,10 +353,11 @@
       KeyD: [1, 0],
       ArrowRight: [1, 0],
     };
-  const busy = () => !inside || rest || document.querySelector('dialog[open]');
+  const busy = () => !inside || rest || player.glide || document.querySelector('dialog[open]');
   addEventListener('keydown', e => {
     keys.shift = e.shiftKey;
     if (/INPUT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+    if (dir[e.code] && rest?.log) stand();
     if (dir[e.code] && !busy()) {
       keys[e.code] = 1;
       path = [];
@@ -339,7 +366,7 @@
     }
     if (e.code === 'KeyE' && !e.repeat && !busy() && near) {
       e.preventDefault();
-      openPanel(near.k);
+      act();
     }
     if (e.code === 'Escape' && rest) stand();
   });
@@ -390,7 +417,8 @@
     }
   };
   let near = null;
-  $('act').onclick = () => near && !busy() && openPanel(near.k);
+  const act = () => (near.seat ? sitOnLog(near.seat) : openPanel(near.k));
+  $('act').onclick = () => near && !busy() && act();
 
   // 대화창
   const panel = $('panel');
@@ -968,7 +996,36 @@
   }
   $('r3').onclick = () => sitDown(true);
   $('r0').onclick = () => sitDown(false);
+  /* 큰 모닥불 둘레의 통나무 */
+  const taken = q => [...others.values()].some(o => o.sit && Math.hypot(o.tx - q.x, o.tz - q.z) < 0.6);
+  function sitOnLog(seat) {
+    if (taken(seat)) {
+      // 누가 앉아 있으면 가장 가까운 빈자리로
+      const free = world.logSeats.filter(q => !taken(q));
+      if (!free.length) return;
+      const far = q => Math.hypot(q.x - seat.x, q.z - seat.z);
+      seat = free.sort((a, b) => far(a) - far(b))[0];
+    }
+    walkTo(...seat.front, () => {
+      if (taken(seat)) return;
+      player.glide = [seat.x, seat.z];
+      player.face = seat.ry;
+      player.sit = 2;
+      rest = { log: seat, timed: false };
+      world.view.yaw = seat.ry + Math.PI + 0.45;
+      world.view.pitch = 0.2;
+      for (const i of ['dock', 'act', 'help']) $(i).hidden = true;
+      $('rest').hidden = false;
+      $('ring').hidden = true;
+      $('restT').textContent = '';
+      updateHud();
+    });
+  }
   function stand() {
+    if (rest?.log) {
+      player.glide = rest.log.front;
+      player.face = null;
+    }
     rest = null;
     player.sit = 0;
     $('rest').hidden = true;
@@ -1031,6 +1088,7 @@
     if (b) wear(+b.dataset.c);
   };
   $('nick').value = player.nick;
+  $('shared').hidden = !SERVER.url;
   function enter() {
     player.nick = $('nick').value.trim();
     save('nick', player.nick);
@@ -1041,7 +1099,7 @@
     entered = performance.now();
     $('help').hidden = $('pat').hidden = $('dock').hidden = false;
     document.activeElement?.blur();
-    share();
+    connect();
   }
   $('enter').onsubmit = e => {
     e.preventDefault();
@@ -1176,6 +1234,12 @@
         }
       );
     for (const o of others.values()) {
+      if (!o.a) continue;
+      // 다음 소식이 올 때까지 걷던 방향으로 계속 걷게 한다
+      if (o.v && now - o.at < 1600) {
+        o.tx += Math.sin(o.tr) * o.v * dt;
+        o.tz += Math.cos(o.tr) * o.v * dt;
+      }
       const k = 1 - Math.exp(-8 * dt),
         dx = (o.tx - o.x) * k,
         dz = (o.tz - o.z) * k;
@@ -1193,8 +1257,24 @@
       });
     }
     near = null;
+    if (player.glide) {
+      // 통나무에 올라앉거나 내려오는 짧은 움직임
+      const [x, z] = player.glide,
+        k = 1 - Math.exp(-7 * dt);
+      player.x += (x - player.x) * k;
+      player.z += (z - player.z) * k;
+      if (Math.hypot(x - player.x, z - player.z) < 0.03) player.glide = null;
+    }
     if (!busy() && !path.length) {
       let b = 1;
+      for (const seat of world.logSeats) {
+        const d = Math.hypot(player.x - seat.x, player.z - seat.z) / 1.5;
+        if (d < b && !taken(seat)) {
+          b = d;
+          near = { t: '모닥불 곁에 앉기', seat };
+        }
+      }
+      if (near) b = 0;
       for (const p of SPOTS) {
         const d = Math.hypot(player.x - p.x, player.z - p.z) / p.r;
         if (d < b) {
@@ -1213,7 +1293,7 @@
       z: player.z,
       ry: player.ry,
       speed: player.sp,
-      mode: !inside ? 'intro' : rest ? 'rest' : fireDialog.open ? 'burn' : 'play',
+      mode: !inside ? 'intro' : rest && !rest.log ? 'rest' : fireDialog.open ? 'burn' : 'play',
       settle: 2 + Math.min(8, (now - entered) / 300),
       goal: path.length ? path[path.length - 1] : null,
       blaze,

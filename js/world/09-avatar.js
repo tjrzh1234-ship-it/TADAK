@@ -329,6 +329,7 @@ function avatar(c, name, self) {
     lastRy = 0,
     blow = 0,
     sitK = 0,
+    onLog = 0,
     blink = random(4, 1),
     seen = random(9);
   const reach = (l, ty, tz, pitch) => {
@@ -361,11 +362,13 @@ function avatar(c, name, self) {
     /* speed: 실제 이동 속도(m/s). 위상은 이동 거리로만 나아가므로 디딘 발이 미끄러지지 않는다 */
     update(dt, s, { x, z, ry, speed, sit }, step) {
       lightChar(U, x, 1, z, dt);
-      o.position.set(x, 0.07, z);
+      // sit: 1은 바닥, 2는 통나무
+      if (sit) onLog = sit === 2 ? 1 : 0;
       o.rotation.y = ry;
       amp += ((speed > 0.15 ? clamp(speed / 1.6, 0.25, 1) : 0) - amp) * (1 - Math.exp(-10 * dt));
       run += (clamp((speed - 2.9) / 2, 0, 1) - run) * (1 - Math.exp(-6 * dt));
       sitK += ((sit ? 1 : 0) - sitK) * (1 - Math.exp(-6 * dt));
+      o.position.set(x, 0.07 + 0.66 * onLog * sitK, z);
       const stride = mixValue(1.08, 2.15, run),
         duty = mixValue(0.62, 0.4, run),
         L = stride * duty * amp;
@@ -421,7 +424,7 @@ function avatar(c, name, self) {
         l.hip.rotation.y = l.hip.rotation.z = 0;
         if (sitK > 0.01) {
           l.hip.rotation.x = mixValue(l.hip.rotation.x, -1.42, sitK);
-          l.knee.rotation.x = mixValue(l.knee.rotation.x, 0.32, sitK);
+          l.knee.rotation.x = mixValue(l.knee.rotation.x, onLog ? 1.2 : 0.32, sitK);
           l.foot.rotation.x = mixValue(l.foot.rotation.x, -0.25, sitK);
           l.hip.rotation.y = l.q * 0.28 * sitK;
         }

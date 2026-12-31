@@ -524,6 +524,8 @@ const log = (L, r, y, c) => {
   for (const q of [-1, 1]) logEnd(q * (L / 2 + 0.012), y, 0, r * 0.99, (q * PI) / 2);
 };
 
+// 통나무마다 두 자리. front는 앉기 전에 서는 곳
+const LOG_SEATS = [];
 for (const deg of [2, 178, -52, -128, 47, 133]) {
   const a = (deg / 180) * PI,
     x = Math.cos(a) * 4.5,
@@ -539,6 +541,17 @@ for (const deg of [2, 178, -52, -128, 47, 133]) {
     foliage([-0.9, 0.1, 0.3], [0.25, 0.08, 0.12], 4, 0.22, '#6d8a45');
   });
   blockBox(x, z, 1.2, 0.38, ry);
+  for (const side of [-0.56, 0.56]) {
+    const sx = x + Math.cos(ry) * side;
+    const sz = z - Math.sin(ry) * side;
+    const face = Math.atan2(-sx, FIRE_Z - sz);
+    LOG_SEATS.push({
+      x: sx + Math.sin(face) * 0.08,
+      z: sz + Math.cos(face) * 0.08,
+      ry: face,
+      front: [sx + Math.sin(face) * 1.05, sz + Math.cos(face) * 1.05],
+    });
+  }
 }
 
 function blanket(x, y, w, c) {

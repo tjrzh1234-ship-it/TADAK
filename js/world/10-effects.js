@@ -86,6 +86,7 @@ const flameMaterial = () =>
       purple: { value: 0 },
       seed: { value: live(60) },
       power: { value: 0 },
+      fade: { value: 1 },
     },
     vertexShader: `
       varying vec2 vPos;
@@ -95,7 +96,7 @@ const flameMaterial = () =>
       }`,
     fragmentShader: `
       varying vec2 vPos;
-      uniform float time, purple, seed, power;
+      uniform float time, purple, seed, power, fade;
 
       float hash(vec2 p) {
         p = fract(p * vec2(123.34, 345.45));
@@ -151,7 +152,7 @@ const flameMaterial = () =>
         // 장작에 닿은 밑동은 푸르스름하고 투명하다
         color += vec3(0.02, 0.07, 0.3) * (1.0 - smoothstep(0.0, 0.13, y)) * (1.0 - purple);
 
-        float alpha = smoothstep(0.0, 0.5, heat);
+        float alpha = smoothstep(0.0, 0.5, heat) * fade;
         gl_FragColor = vec4(color * alpha * 0.56, alpha * 0.46);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

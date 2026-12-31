@@ -12,6 +12,8 @@
 | 편지, 기록, 태우기 동작 | `js/app.js` |
 | 모닥불, 바람, 음악의 크기와 파일 | `js/settings.js` 맨 아래 `SOUND` |
 | 발소리, 종소리, 거리에 따른 불소리 | `js/sound.js` |
+| 접속 서버 주소와 키 | `js/settings.js` 맨 아래 `SERVER` |
+| 접속 서버와 주고받는 내용 | `js/room.js` |
 | 건물, 등불, 나무 배치 | `js/world/07-buildings.js` |
 | NPC 생김새 | `js/world/08-npc.js` |
 | 하늘색 | `js/world/04-sky.js` |
@@ -21,7 +23,7 @@
 ## 알아 둘 것
 
 - 태운 글은 저장하지 않습니다. 고양이에게 맡긴 편지와 기록은 방문자 브라우저에만 남습니다.
-- 접속자 표시는 서버를 붙여야 작동합니다. 자리는 `js/app.js`의 `connectRoom`입니다.
+- 여러 명이 만나려면 `SERVER`에 Supabase 주소와 publishable 키를 적습니다. 별명, 위치, 태운 횟수만 오가고 글은 보내지 않습니다.
 - 화질은 자동으로 조절됩니다. 고정하려면 주소 뒤에 `?q=0`(낮음)부터 `?q=3`(높음)까지를 붙입니다.
 
 ## 사용한 외부 자료
@@ -30,3 +32,4 @@
 - Yeon Sung, Gowun Dodum, Nanum Pen Script (SIL Open Font License): Google Fonts
 - 배경음악 `sound/music.mp3`: avelinemusic, Calm Guitar (받은 파일 이름 기준)
 - 모닥불 `sound/fire.mp3`, 바람 `sound/wind.mp3`: moodist 프로젝트(github.com/remvze/moodist)에 실린 녹음을 다듬음. 그 프로젝트는 소리의 출처를 Pixabay Content License 또는 CC0로 밝히고 있음
+- Supabase realtime-js 2.121 (MIT License): `lib/realtime.min.js`
