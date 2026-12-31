@@ -105,4 +105,8 @@ const SOUND = {
 
 /* 여러 명이 같이 들어오는 서버(Supabase). url과 key를 적으면 켜지고, 비우면 혼자 있는 마을이 된다.
    key에는 공개해도 되는 publishable 키만 넣는다. secret 키는 절대 넣지 않는다 */
-const SERVER = { url: '', key: '', room: 'village' };
+const SERVER = {
+  url: 'https://iaqodcobehnqzgnjowua.supabase.co',
+  key: 'sb_publishable_4LTLsZIMZ5cmOC17KVy-8g_JTw05WKR',
+  room: 'village',
+};
