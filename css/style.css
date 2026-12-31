@@ -245,6 +245,23 @@ input[type='password'] {
     0 0 2px #141a36;
 }
 /* 마음줄 */
+#panel.reading {
+  width: min(1080px, calc(100% - 20px));
+}
+#panel.reading .wrap {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
+}
+#panel.reading .art {
+  display: none;
+}
+#noteForm {
+  display: grid;
+  gap: 12px;
+}
+#noteForm[hidden] {
+  display: none;
+}
 #noteColor {
   display: flex;
   gap: 6px;
@@ -285,21 +302,23 @@ input[type='password'] {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
   gap: 10px;
 }
 #notes li {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 12px 10px;
+  min-height: 170px;
+  padding: 18px 16px 12px;
   border-radius: 4px;
   box-shadow: 0 2px 5px #43302a33;
 }
 #notes p {
   flex: 1;
   margin: 0;
-  font: 400 21px/1.3 'Nanum Pen Script', 'Gowun Dodum', sans-serif;
+  font: 400 32px/1.18 'Nanum Pen Script', 'Gowun Dodum', sans-serif;
+  color: #21130f;
   overflow-wrap: anywhere;
 }
 #notes small {

@@ -119,7 +119,7 @@ const flameMaterial = () =>
         return sum / 0.9375;
       }
       void main() {
-        float y = vPos.y;
+        float y = clamp(vPos.y, 0.0, 1.0);  // 가장자리에서는 0~1을 살짝 벗어나기도 한다
         float x = (vPos.x - 0.5) * 2.0;
         float speed = time * (1.0 + power * 0.25);
 
@@ -219,7 +219,7 @@ const incenseThreads = INCENSE.map(([dx, dz, lean], i) => {
         varying vec2 vPos;
         uniform float time, seed;
         void main() {
-          float y = vPos.y;
+          float y = clamp(vPos.y, 0.0, 1.0);  // 가장자리에서는 0~1을 살짝 벗어나기도 한다
           float x = (vPos.x - 0.5) * 0.7;
           float loose = smoothstep(0.12, 0.9, y);
           float bend = sin(y * 7.0 - time * 1.1 + seed) * 0.075 + sin(y * 15.0 - time * 1.9 + seed * 2.0) * 0.03;
@@ -396,6 +396,40 @@ function setupPostProcess() {
     };
     comp.addPass(ao);
   }
+  /* 계산이 깨진 점(NaN)이 하나라도 있으면 빛 번짐이 그 점을 퍼뜨려 화면에 커다란 검은 상자가 생긴다.
+     번지기 전에 걸러서, 깨진 점은 둘레의 멀쩡한 색으로 메운다 */
+  comp.addPass(
+    new K.ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: `
+        varying vec2 vPos;
+        void main() {
+          vPos = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        varying vec2 vPos;
+        bool broken(vec3 c) {
+          return any(isnan(c)) || any(isinf(c));
+        }
+        void main() {
+          vec4 c = texture2D(tDiffuse, vPos);
+          if (broken(c.rgb)) {
+            vec2 pixel = 2.0 / vec2(textureSize(tDiffuse, 0));
+            vec3 sum = vec3(0.0);
+            float count = 0.0;
+            for (int i = 0; i < 4; i++) {
+              vec2 side = i < 2 ? vec2(float(i) * 2.0 - 1.0, 0.0) : vec2(0.0, float(i) * 2.0 - 5.0);
+              vec3 beside = texture2D(tDiffuse, vPos + side * pixel).rgb;
+              if (!broken(beside)) { sum += beside; count += 1.0; }
+            }
+            c.rgb = sum / max(count, 1.0);
+          }
+          gl_FragColor = vec4(clamp(c.rgb, 0.0, 60.0), 1.0);
+        }`,
+    })
+  );
   comp.addPass(new K.UnrealBloomPass(new T.Vector2(4, 4), 0.4, 0.7, 0.95));
   comp.addPass(new K.OutputPass());
   comp.addPass(

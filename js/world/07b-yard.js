@@ -425,7 +425,7 @@ for (let i = 0; i < 110; i++) {
 }
 
 // 마음줄: 글을 적어 걸어 두는 세 가닥 줄. 종이는 14-board.js가 건다
-const ROPES = [2.42, 1.7, 0.98];
+const ROPES = [2.44, 1.68, 0.92];
 placeAt(BOARD.x, 0, BOARD.z, BOARD.ry, () => {
   for (const x of [-2.3, 2.3]) {
     addRoundBox('plaster', 0.5, 0.24, 0.5, x, 0.12, 0, { c: '#a8a097', r: 0.05 });
@@ -433,7 +433,7 @@ placeAt(BOARD.x, 0, BOARD.z, BOARD.ry, () => {
   }
   addRoundBox('wood', 5.3, 0.17, 0.17, 0, 2.95, 0, { c: BEAM_COLOR, r: 0.03 });
   placeAt(0, 3.02, 0, 0, () => gable(3, 0.75, 0.6, 0.22));
-  signAt('마음줄', 1.5, 0, 2.86, 1.08);
+  signAt('마음줄', 1.5, 0, 3.2, 1.12);
   for (const y of ROPES) {
     const from = [-2.24, y, 0.02];
     const to = [2.24, y, 0.02];

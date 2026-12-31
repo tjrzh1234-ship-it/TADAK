@@ -136,17 +136,20 @@
           </section>
 
           <section data-p="board" class="main" style="padding: 0">
-            <div class="chips" id="noteKind">
-              <button data-kind="0">모두에게</button><button data-kind="1">나에게</button>
-              <span id="noteColor">
-                <button data-color="0" aria-label="노란 종이"></button><button data-color="1" aria-label="분홍 종이"></button
-                ><button data-color="2" aria-label="초록 종이"></button><button data-color="3" aria-label="파란 종이"></button
-                ><button data-color="4" aria-label="보라 종이"></button>
-              </span>
+            <div class="row"><button class="go" id="openNote" aria-expanded="false" aria-controls="noteForm">나도 한 장 걸기</button></div>
+            <div id="noteForm" hidden>
+              <div class="chips" id="noteKind">
+                <button data-kind="0">모두에게</button><button data-kind="1">나에게</button>
+                <span id="noteColor">
+                  <button data-color="0" aria-label="노란 종이"></button><button data-color="1" aria-label="분홍 종이"></button
+                  ><button data-color="2" aria-label="초록 종이"></button><button data-color="3" aria-label="파란 종이"></button
+                  ><button data-color="4" aria-label="보라 종이"></button>
+                </span>
+              </div>
+              <textarea class="letter" id="note" maxlength="80" aria-label="마음줄에 걸 글" placeholder="하고 싶은 말을 80자까지 적어 주세요"></textarea>
+              <div class="row"><button class="go" id="hang">마음줄에 걸기</button></div>
             </div>
-            <textarea class="letter" id="note" maxlength="80" aria-label="마음줄에 걸 글" placeholder="하고 싶은 말을 80자까지 적어 주세요"></textarea>
-            <div class="row"><button class="go" id="hang">마음줄에 걸기</button></div>
-            <p class="tiny" id="noteMsg" role="status"></p>
+            <p class="tiny" id="noteMsg" role="status" hidden></p>
             <ul id="notes"></ul>
             <p class="tiny" id="noNotes" hidden>아직 걸린 글이 없어요. 첫 글을 걸어 주세요.</p>
             <button id="moreNotes" hidden>지난 글 더 보기</button>

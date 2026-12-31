@@ -78,8 +78,8 @@ const Fireworks = (() => {
       varying float vGlow;
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
-        float dot = (1.0 - smoothstep(0.15, 1.0, d)) * vGlow;
-        gl_FragColor = vec4(vTint * dot * 1.7, 1.0);
+        float glow = (1.0 - smoothstep(0.15, 1.0, d)) * vGlow;
+        gl_FragColor = vec4(vTint * glow * 1.7, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -278,7 +278,7 @@ const Fireworks = (() => {
         varying float vGlow;
         void main() {
           float k = clamp((t - wait * 0.7) / 1.5, 0.0, 1.0);
-          k = 1.0 - pow(1.0 - k, 3.0);
+          k = 1.0 - (1.0 - k) * (1.0 - k) * (1.0 - k);
           vec3 p = position * k;
           p.y -= out_ * out_ * (2.0 + wait * 7.0);
           p.x += out_ * (wait - 0.5) * 2.0;

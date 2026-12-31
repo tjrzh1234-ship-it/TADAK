@@ -95,7 +95,7 @@ function charMaterial(U, o = {}) {
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nvec3 nw=normalize(vNw);float wr=clamp(dot(nw,uLd)*.62+.38,0.,1.);totalEmissiveRadiance+=diffuseColor.rgb*uLc*wr;float rm=pow(1.-abs(dot(normalize(vViewPosition),normal)),3.);totalEmissiveRadiance+=uRim*rm*' +
+        '#include <emissivemap_fragment>\nvec3 nw=normalize(vNw);float wr=clamp(dot(nw,uLd)*.62+.38,0.,1.);totalEmissiveRadiance+=diffuseColor.rgb*uLc*wr;float rm=pow(clamp(1.-abs(dot(normalize(vViewPosition),normal)),0.,1.),3.);totalEmissiveRadiance+=uRim*rm*' +
           (coal ? '.16' : '.08') +
           ';' +
           (coal

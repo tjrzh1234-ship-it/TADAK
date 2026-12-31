@@ -542,6 +542,8 @@
     $('pArt').src = k === 'board' ? 'art/board.svg' : `art/${k === 'kiln' ? 'sum' + player.c : k}.webp`;
     $('pSay').textContent = n.says.length ? pick(n.says) : '';
     for (const s of panel.querySelectorAll('[data-p]')) s.hidden = s.dataset.p !== k;
+    // 마음줄은 글이 크게 보이도록 그림 칸 없이 넓게 연다
+    panel.classList.toggle('reading', k === 'board');
     ({
       kiln() {
         $('doShred').hidden = !isOn('shredder');
@@ -554,7 +556,8 @@
       },
       moth: drawShop,
       board() {
-        $('noteMsg').textContent = NOTE_HINT;
+        noteSay('');
+        openNoteForm(false);
         loadNotes();
       },
       turtle() {
@@ -1148,6 +1151,20 @@
     noteKey = [...crypto.getRandomValues(new Uint8Array(20))].map(n => n.toString(16).padStart(2, '0')).join('');
     save('noteKey', noteKey);
   }
+  const noteSay = text => {
+    $('noteMsg').textContent = text;
+    $('noteMsg').hidden = !text;
+  };
+  function openNoteForm(open) {
+    $('noteForm').hidden = !open;
+    $('openNote').parentElement.hidden = open;
+    $('openNote').setAttribute('aria-expanded', open);
+    if (open) {
+      noteSay(NOTE_HINT);
+      $('note').focus();
+    }
+  }
+  $('openNote').onclick = () => openNoteForm(true);
   async function loadNotes(more = false) {
     if (!SERVER.url) return;
     const before = more && notes.length ? `&id=lt.${notes[notes.length - 1].id}` : '';
@@ -1158,7 +1175,7 @@
       world?.hangNotes(notes);
       drawNotes();
     } catch {
-      if (panel.open) $('noteMsg').textContent = '마음줄에 닿지 못했어요. 잠시 뒤에 다시 열어 주세요.';
+      if (panel.open) noteSay('마음줄에 닿지 못했어요. 잠시 뒤에 다시 열어 주세요.');
     }
   }
   // 소식이 한꺼번에 와도 서버에는 띄엄띄엄 묻는다
@@ -1215,11 +1232,11 @@
       notes = notes.filter(n => n.id !== id);
       world.hangNotes(notes);
       drawNotes();
-      $('noteMsg').textContent = '글을 내렸어요.';
+      noteSay('글을 내렸어요.');
       room?.tell('board');
     } catch {
       button.disabled = false;
-      $('noteMsg').textContent = admin ? '내리지 못했어요. 관리자로 다시 들어와 주세요.' : '내리지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      noteSay(admin ? '내리지 못했어요. 관리자로 다시 들어와 주세요.' : '내리지 못했어요. 잠시 뒤에 다시 해 주세요.');
     }
   };
   const drawChoices = () => {
@@ -1240,7 +1257,7 @@
   drawChoices();
   $('hang').onclick = async () => {
     const body = $('note').value.trim();
-    if (!body) return ($('noteMsg').textContent = NOTE_TROUBLE.empty);
+    if (!body) return noteSay(NOTE_TROUBLE.empty);
     $('hang').disabled = true;
     try {
       const id = await ask('/rest/v1/rpc/hang_note', {
@@ -1253,12 +1270,13 @@
       myNotes = [...myNotes, id].slice(-200);
       save('myNotes', myNotes);
       $('note').value = '';
-      $('noteMsg').textContent = '마음줄에 걸었어요. 내가 건 글은 언제든 내릴 수 있어요.';
+      openNoteForm(false);
+      noteSay('마음줄에 걸었어요. 내가 건 글은 언제든 내릴 수 있어요.');
       bell(660, 0.05);
       await loadNotes();
       room?.tell('board');
     } catch (error) {
-      $('noteMsg').textContent = NOTE_TROUBLE[error.message] || '걸지 못했어요. 잠시 뒤에 다시 해 주세요.';
+      noteSay(NOTE_TROUBLE[error.message] || '걸지 못했어요. 잠시 뒤에 다시 해 주세요.');
     }
     $('hang').disabled = false;
   };
