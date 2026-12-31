@@ -1,6 +1,7 @@
 /* 불꽃놀이. 정해진 시각에 밤이 깊어지고, 폭죽이 오른 뒤 하늘에 응원 글귀가 뜬다.
    시작 시각을 씨앗으로 순서를 정하므로, 같은 때 들어온 사람은 모두 같은 폭죽을 본다 */
-const SHOW = { first: 8, finale: 57, last: 67, words: 71, wordsEnd: 83, end: 92 };
+// 장면이 바뀌는 때(초). 전체 60초
+const SHOW = { first: 4.5, finale: 31, last: 40.5, words: 44, wordsEnd: 55, end: 60 };
 const SHOW_COLORS = ['#ffd27a', '#ff8f6e', '#ff9ecb', '#8fd0ff', '#a6f0c4', '#c9a8ff', '#fff1d8'].map(c => toColor(c));
 
 const Fireworks = (() => {
@@ -181,7 +182,7 @@ const Fireworks = (() => {
         seed: Math.floor(roll() * 1e9) + 1,
       });
     };
-    for (let t = SHOW.first; t < SHOW.finale; t += 1.1 + roll() * 1.3) {
+    for (let t = SHOW.first; t < SHOW.finale; t += 0.75 + roll() * 0.85) {
       add(t, 0.85 + roll() * 0.3);
       if (roll() < 0.3) add(t + 0.25);
     }
@@ -365,7 +366,7 @@ const Fireworks = (() => {
   /* show: { t: 시작한 뒤 지난 초, seed, text } 또는 null. 고개를 얼마나 들지(0~1)를 돌려준다 */
   function update(dt, s, show) {
     const t = show ? show.t : -1;
-    const goal = show ? smoothStep(0, 7, t) * (1 - smoothStep(SHOW.wordsEnd, SHOW.end, t)) : 0;
+    const goal = show ? smoothStep(0, 4.5, t) * (1 - smoothStep(SHOW.wordsEnd, SHOW.end, t)) : 0;
     const changed = Math.abs(goal - night.value) > 0.0005 || flash > 0.003;
     night.value += (goal - night.value) * (1 - Math.exp(-3 * dt));
     if (!show && night.value < 0.001) night.value = 0;
@@ -413,8 +414,9 @@ const Fireworks = (() => {
     });
     if (t > SHOW.words && t < SHOW.wordsEnd) showWords(t, s, dt, show.text);
     else if (words) dropWords();
-    return smoothStep(3, 9, t) * (1 - smoothStep(SHOW.wordsEnd, SHOW.wordsEnd + 5, t));
+    return smoothStep(1.5, 5.5, t) * (1 - smoothStep(SHOW.wordsEnd, SHOW.wordsEnd + 5, t));
   }
   return { update };
 })();
 World.showLength = SHOW.end;
+World.showWords = SHOW.words;

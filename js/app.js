@@ -1538,9 +1538,9 @@
     }
     if (t < 0) return null;
     const text = FIREWORKS.cheers[show.turn % FIREWORKS.cheers.length];
-    if (t > 72 && $('cheer').textContent !== text) $('cheer').textContent = text;
+    if (t > world.showWords + 1 && $('cheer').textContent !== text) $('cheer').textContent = text;
     // 바닥을 내려다보고 있었다면 시작할 때 한 번 눈높이를 올려 준다
-    if (t > 3 && t < 8 && !calm && world.view.pitch > 0.24) world.view.pitch -= (world.view.pitch - 0.2) * 0.03;
+    if (t > 1.5 && t < 6 && !calm && world.view.pitch > 0.24) world.view.pitch -= (world.view.pitch - 0.2) * 0.03;
     return { t, seed: start / 1000, text };
   }
 
