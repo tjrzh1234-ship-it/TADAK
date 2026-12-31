@@ -53,7 +53,8 @@ const ITEMS = [
   { id: 'match', name: '성냥 묶음', cost: 3, text: '불이 더 세게 타올라요. 타닥 소리도 커져요.' },
   { id: 'letters', name: '오래된 편지 묶음', cost: 5, text: '쓸 말이 안 떠오를 때 질문을 한 장씩 뽑아요.' },
   { id: 'incense', name: '향', cost: 6, text: '제단에 향이 피어오르고, 호흡할 때 작은 종이 울려요.' },
-  { id: 'potion', name: '보랏빛 불꽃', cost: 8, text: '모닥불이 보라색으로 변해요. 마을의 모두에게 보여요.' },
+  // minutes가 있는 물건은 살 때마다 그 시간(분)만큼만 쓴다
+  { id: 'potion', name: '보랏빛 불꽃', cost: 3, minutes: 3, text: '3분 동안 모닥불이 보라색으로 타요. 마을의 모두에게 보여요.' },
   { id: 'stardust', name: '별가루 주머니', cost: 8, text: '종이가 다 타면 별가루가 날리고 별이 셋 떠요.' },
   { id: 'shredder', name: '손돌이 파쇄기', cost: 12, text: '태우는 대신 잘게 갈아 버릴 수 있어요.' },
 ];
@@ -93,6 +94,7 @@ const WORLD_FILES = [
   '10-effects.js',
   '11-movement.js',
   '12-loop.js',
+  '13-fireworks.js',
 ];
 
 /* 소리. volume은 0(안 들림)~1(가장 크게).
@@ -101,6 +103,7 @@ const SOUND = {
   fire: { file: 'sound/fire.mp3', volume: 0.425, loop: 70 },
   wind: { file: 'sound/wind.mp3', volume: 0.22, loop: 54 },
   music: { file: 'sound/music.mp3', volume: 0.252 },
+  fireworks: 0.5,
 };
 
 /* 여러 명이 같이 들어오는 서버(Supabase). url과 key를 적으면 켜지고, 비우면 혼자 있는 마을이 된다.
@@ -109,4 +112,20 @@ const SERVER = {
   url: 'https://iaqodcobehnqzgnjowua.supabase.co',
   key: 'sb_publishable_4LTLsZIMZ5cmOC17KVy-8g_JTw05WKR',
   room: 'village',
+};
+
+/* 불꽃놀이. times는 한국 시간이고, 어디서 들어오든 모두 같은 때에 본다.
+   cheers는 마지막에 하늘에 뜨는 글귀로, 회차마다 순서대로 하나씩 나온다. 20자 안쪽이 보기 좋다.
+   미리 보려면 주소 뒤에 ?show=1 을 붙인다. 나에게만 보인다 */
+const FIREWORKS = {
+  times: ['12:00', '18:00', '21:00', '24:00'],
+  cheers: [
+    '당신의 내일을 응원합니다',
+    '오늘도 참 잘 버텼어요',
+    '당신은 생각보다 강해요',
+    '천천히 가도 괜찮아요',
+    '당신이 있어서 다행이에요',
+    '내일은 조금 더 가벼울 거예요',
+    '지금 이대로도 충분해요',
+  ],
 };

@@ -47,6 +47,12 @@ const joint = (p, x, y, z) => {
 const THIGH = 0.27,
   SHIN = 0.25;
 
+const ROAST_TIME = 30,
+  SNACK_TIME = ROAST_TIME + 10.4;
+const MARSH_WHITE = toColor('#fff6e8'),
+  MARSH_GOLD = toColor('#f3d9ae'),
+  MARSH_BROWN = toColor('#b9793f');
+
 function avatar(c, name, self) {
   const o = new T.Group();
   world3d.add(o);
@@ -158,7 +164,7 @@ function avatar(c, name, self) {
     e.rotation.y = x * 2.3;
     return e;
   });
-  part(
+  const smile = part(
     'smile',
     () => {
       const g = new T.TorusGeometry(0.065, 0.013, 6, 12, PI);
@@ -312,7 +318,8 @@ function avatar(c, name, self) {
   part('loop', () => new T.TorusGeometry(0.05, 0.018, 6, 14), gold, tongs, 0, 0.08, 0, 0.01);
   let tag = null,
     bub = null,
-    bt = 0;
+    bt = 0,
+    waving = true;
   const label = t => {
     if (tag) scrap(tag);
     tag = pill(t, self ? '#c4552f' : '#1d2547');
@@ -341,16 +348,158 @@ function avatar(c, name, self) {
     l.knee.rotation.x = be;
     l.foot.rotation.x = -(b - al + be) + pitch;
   };
-  return {
+  /* 마시멜로 굽기. t는 굽기 시작한 뒤 지난 시간(초)
+     30초 굽기 → 한 입 물었다가 '앗 뜨거!' → 후후 불기 → 두 입에 먹기 → 만족 */
+  let snackAt = -1,
+    snackT = -1,
+    snackOn = 0,
+    said = 0,
+    handOn = 0;
+  let stick = null,
+    marsh = null,
+    steamPuffs = [];
+  const mouth = part('mouth', () => new T.SphereGeometry(0.045, 14, 10), dark, head, 0, 0.17, 0.425);
+  mouth.castShadow = false;
+  mouth.visible = false;
+  function makeStick() {
+    stick = joint(chest, 0, 0, 0);
+    part(
+      'stick',
+      () => {
+        const g = new T.CylinderGeometry(0.013, 0.018, 1, 8);
+        g.translate(0, 0.5, 0);
+        return g;
+      },
+      charMaterial(U, { color: '#8a5c3f', roughness: 0.9 }),
+      stick
+    );
+    marsh = part(
+      'marsh',
+      () => lathe([[0, -0.085], [0.06, -0.085], [0.084, -0.066], [0.09, 0], [0.084, 0.066], [0.06, 0.085], [0, 0.085]], 14),
+      charMaterial(U, { color: '#fff6e8', roughness: 0.8 }),
+      chest
+    );
+    steamPuffs = [0, 1, 2, 3].map(() => {
+      const m = new T.Sprite(
+        new T.SpriteMaterial({ map: puff, color: '#fff8ee', transparent: true, opacity: 0, depthWrite: false })
+      );
+      chest.add(m);
+      return m;
+    });
+  }
+  const DOWN = new T.Vector3(0, -1, 0),
+    UP = new T.Vector3(0, 1, 0),
+    hold = new T.Vector3(),
+    tip = new T.Vector3(),
+    aimDir = new T.Vector3(),
+    bend = new T.Vector3(),
+    upper = new T.Vector3(),
+    qa = new T.Quaternion(),
+    qb = new T.Quaternion();
+  // 손이 target에 닿게 어깨와 팔꿈치를 굽힌다
+  function reachHand(arm, target, weight) {
+    aimDir.copy(target).sub(arm.sh.position);
+    const far = clamp(aimDir.length(), 0.08, 0.455);
+    aimDir.normalize();
+    bend.set(arm.q * 0.7, -1, -0.2).addScaledVector(aimDir, -bend.dot(aimDir)).normalize();
+    const cos = clamp((0.22 * 0.22 + far * far - 0.24 * 0.24) / (2 * 0.22 * far), -1, 1);
+    upper.copy(aimDir).multiplyScalar(cos).addScaledVector(bend, Math.sqrt(1 - cos * cos));
+    qa.setFromUnitVectors(DOWN, upper);
+    aimDir.multiplyScalar(far).addScaledVector(upper, -0.22).normalize();
+    qb.setFromUnitVectors(DOWN, aimDir).premultiply(qa.clone().invert());
+    arm.sh.quaternion.slerp(qa, weight);
+    arm.el.quaternion.slerp(qb, weight);
+  }
+  const within = (t, a, b) => t >= a && t < b;
+  function snackPose(t, dt, s) {
+    const u = t - ROAST_TIME;
+    const hot = within(u, 1.35, 3) ? 1 - (u - 1.35) / 1.65 : 0;
+    const blowing = within(u, 3.1, 4.6);
+    const chewing = within(u, 5.7, 7.9);
+    const happy = smoothStep(7.6, 8, u) * (1 - smoothStep(9.8, 10.3, u));
+
+    // 0: 불 쪽으로 내밀기, 1: 입에 대기
+    let near = smoothStep(0.1, 1.2, u);
+    if (u > 1.35) near = 1 - 0.55 * smoothStep(1.35, 1.6, u) + 0.55 * smoothStep(4.7, 5.5, u);
+    if (u > 5.7) near -= 0.12 * Math.sin(PI * clamp((u - 5.7) / 0.9, 0, 1));
+    const away = smoothStep(7, 7.6, u);
+    const sway = calm ? 0 : Math.sin(s * 1.3 + seen) * 0.03;
+    const length = mixValue(1.15, 0.6, near);
+    tip.set(mixValue(0.2 + sway, 0.02, near), mixValue(0.42 + sway, 0.73, near), mixValue(1.5, 0.5, near));
+    aimDir.set(mixValue(0.12, 0.86, near), mixValue(-0.16, -0.5, near), mixValue(-1, -0.1, near)).normalize();
+    hold.copy(tip).addScaledVector(aimDir, length);
+    if (hot) hold.y += Math.sin(u * 34) * 0.03 * hot;
+    hold.y -= away * 0.3;
+    stick.position.copy(hold);
+    stick.quaternion.setFromUnitVectors(UP, aimDir.multiplyScalar(-1));
+    stick.scale.y = length + 0.06;
+    stick.visible = away < 0.95;
+    marsh.position.copy(hold).addScaledVector(aimDir, length);
+    marsh.quaternion.copy(stick.quaternion);
+    if (u < 0) marsh.rotateY(s * 0.9);
+
+    // 하얀색에서 노릇하게, 조금씩 부풀면서 익는다
+    const done = clamp(t / ROAST_TIME, 0, 1);
+    marsh.material.color
+      .copy(MARSH_WHITE)
+      .lerp(MARSH_GOLD, smoothStep(0.25, 0.75, done))
+      .lerp(MARSH_BROWN, smoothStep(0.7, 1, done) * 0.6);
+    const size = 1.15 + 0.22 * done;
+    marsh.scale.set(size, size * (u > 5.8 ? 0.5 : u > 1.35 ? 0.88 : 1), size);
+    marsh.visible = u < 6.7;
+
+    // 김: 다 익어 갈 때는 마시멜로에서, 뜨거울 때는 입에서
+    steamPuffs.forEach((m, i) => {
+      const k = (s * 0.8 + i / 4) % 1;
+      const strong = hot ? 0.75 : blowing ? 0.5 : u > -6 && u < 1.35 ? 0.3 : 0;
+      if (hot) m.position.set((i - 1.5) * 0.16 * (0.5 + k), 0.85 + k * 0.55, 0.5);
+      else if (blowing) m.position.set(tip.x * k, 0.72 - k * 0.05, 0.5 + k * 0.35);
+      else m.position.set(marsh.position.x, marsh.position.y + 0.1 + k * 0.4, marsh.position.z);
+      m.scale.setScalar(0.12 + k * 0.24);
+      m.material.opacity = calm ? 0 : strong * Math.sin(k * PI);
+    });
+
+    // 앗 뜨거: 폴짝 뛰며 고개를 젓고 왼손을 파닥인다
+    if (hot && !calm) {
+      o.position.y += Math.abs(Math.sin((u - 1.35) * 9)) * 0.16 * hot;
+      head.rotation.y += Math.sin(u * 30) * 0.22 * hot;
+      head.rotation.x -= 0.28 * hot;
+      arms[0].sh.rotation.set(-2.3, 0, -0.5 + Math.sin(u * 32) * 0.4);
+      arms[0].el.rotation.x = -0.5;
+    }
+    if (blowing) head.rotation.x += 0.1 + 0.06 * Math.sin(u * 8);
+    if (chewing && !calm) {
+      head.rotation.x += Math.sin(u * 13) * 0.035;
+      head.scale.set(1 + 0.018 * Math.sin(u * 13), 1 - 0.018 * Math.sin(u * 13), 1);
+    } else head.scale.set(1, 1, 1);
+    if (happy && !calm) {
+      body.rotation.z += Math.sin(u * 5) * 0.09 * happy;
+      head.rotation.z += Math.sin(u * 5) * 0.12 * happy;
+    }
+    const open = hot ? 1.25 : within(u, 0.9, 1.35) || within(u, 5.3, 5.75) || within(u, 6.4, 6.7) ? 1.35 : blowing ? 0.55 : 0;
+    mouth.visible = open > 0 || chewing;
+    if (mouth.visible) mouth.scale.set(open || 0.9, open || 0.35 + 0.35 * Math.abs(Math.sin(u * 6.5)), 0.5);
+    smile.visible = !mouth.visible;
+
+    const lines = [[1.4, '앗 뜨거!'], [3.1, '후~ 후~'], [5.9, '냠냠'], [7.7, '맛있다!']];
+    while (said < lines.length && u >= lines[said][0]) {
+      if (u - lines[said][0] < 1) api.say(lines[said][1], false);
+      said++;
+    }
+    return hot ? 1.3 : happy > 0.4 ? 0.14 : 1;
+  }
+  const api = {
     o,
     label,
     color(i) {
       sc.forEach(m => (m.material = wool[i]));
     },
-    say(t) {
+    // wave: 말하면서 왼손을 흔들지
+    say(t, wave = true) {
+      waving = wave;
       if (bub) scrap(bub);
       bub = pill(t, '#faf4e6', '#43302a');
-      bub.position.y = 2.75;
+      bub.position.y = tag ? 2.75 : 2.3;
       o.add(bub);
       bt = 3;
     },
@@ -358,6 +507,16 @@ function avatar(c, name, self) {
       world3d.remove(o);
       if (tag) scrap(tag);
       if (bub) scrap(bub);
+    },
+    roast(on, from = 0) {
+      snackOn = on ? 1 : 0;
+      snackAt = -1;
+      snackT = on ? from : -1;
+      said = 0;
+    },
+    // 굽기 시작한 뒤 지난 시간. 안 굽고 있으면 -1
+    get snack() {
+      return snackOn ? snackT : -1;
     },
     /* speed: 실제 이동 속도(m/s). 위상은 이동 거리로만 나아가므로 디딘 발이 미끄러지지 않는다 */
     update(dt, s, { x, z, ry, speed, sit }, step) {
@@ -439,7 +598,7 @@ function avatar(c, name, self) {
         rx = mixValue(rx, a.q > 0 ? -0.75 + (calm ? 0 : Math.sin(s * 0.8) * 0.06) : -0.5, sitK);
         el = mixValue(el, -0.65, sitK);
         let rz = a.q * mixValue(0.3, 0.2, amp);
-        if (bt > 1.4 && a.q < 0) {
+        if (bt > 1.4 && a.q < 0 && waving) {
           rx = -2.5;
           rz = -0.35 + Math.sin(s * 10) * 0.25;
           el = -0.35;
@@ -455,11 +614,32 @@ function avatar(c, name, self) {
       });
       if ((blink -= dt) < 0) blink = random(5, 2);
       const cl = blink < 0.13 ? 0.12 : sitK > 0.5 ? 0.72 : 1;
-      eyes.forEach(e => (e.scale.y = cl));
+      let eyeOpen = cl;
+      if (snackOn) {
+        if (!stick) makeStick();
+        if (snackAt < 0) snackAt = s - snackT;
+        snackT = s - snackAt;
+        if (snackT > SNACK_TIME) snackOn = 0;
+        else eyeOpen = snackPose(snackT, dt, s) * (cl < 0.2 ? 0.2 : 1);
+      }
+      if (stick) {
+        const holding = snackOn && stick.visible;
+        handOn += ((holding ? 1 : 0) - handOn) * (1 - Math.exp(-9 * dt));
+        if (handOn > 0.01) reachHand(arms[1], hold, handOn);
+        tongs.visible = !holding;
+        if (!snackOn) {
+          stick.visible = marsh.visible = mouth.visible = false;
+          smile.visible = true;
+          head.scale.set(1, 1, 1);
+          steamPuffs.forEach(m => (m.material.opacity = 0));
+        }
+      }
+      eyes.forEach(e => (e.scale.y = eyeOpen));
       if (bub && (bt -= dt) < 0) {
         scrap(bub);
         bub = null;
       }
     },
   };
+  return api;
 }

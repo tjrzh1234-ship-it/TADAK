@@ -242,14 +242,44 @@ input[type='text'] {
     display: none;
   }
 }
+#news {
+  position: fixed;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  width: max-content;
+  margin: 0;
+  padding: 9px 18px;
+  border-radius: 14px;
+  background: #1d2547e0;
+  color: #fbf3df;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+/* 하늘에 뜨는 글귀를 화면 읽기 프로그램에도 들려준다 */
+#cheer {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#news.on {
+  opacity: 1;
+}
 #rest {
   position: fixed;
   inset: 0;
   pointer-events: none;
 }
-#rest > button {
+#rest > .row {
   pointer-events: auto;
   position: absolute;
+  flex-wrap: nowrap;
+  white-space: nowrap;
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);

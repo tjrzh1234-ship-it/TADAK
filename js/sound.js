@@ -120,6 +120,43 @@ const createSound = ctx => {
     node.start();
   }
 
+  /* 폭죽 터지는 소리. 멀리서 울리는 낮은 '퍽'과 뒤따르는 잔불 소리 */
+  const boomBuffer = ctx.createBuffer(2, Math.round(rate * 2.2), rate);
+  const fizzBuffer = ctx.createBuffer(2, Math.round(rate * 1.8), rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const deep = boomBuffer.getChannelData(ch);
+    const fizz = fizzBuffer.getChannelData(ch);
+    let low = 0;
+    let lower = 0;
+    let grain = 0;
+    for (let i = 0; i < deep.length; i++) {
+      const t = i / rate;
+      low += (Math.random() * 2 - 1 - low) * (0.05 * Math.exp(-t * 3) + 0.008);
+      lower += (low - lower) * 0.25;
+      deep[i] = lower * Math.min(1, t / 0.004) * (5 * Math.exp(-t / 0.12) + 2.2 * Math.exp(-t / 0.55));
+    }
+    for (let i = 0; i < fizz.length; i++) {
+      const t = i / rate;
+      if (Math.random() < 0.0016) grain = Math.random();
+      grain *= 0.985;
+      fizz[i] = (Math.random() * 2 - 1) * grain * 0.3 * Math.min(1, t / 0.3) * Math.exp(-t / 0.7);
+    }
+  }
+  function boom(size, crackle) {
+    const play = (buffer, volume, late) => {
+      const node = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      node.buffer = buffer;
+      node.playbackRate.value = rand(0.85, 1.15) / size;
+      gain.gain.value = volume * size * SOUND.fireworks;
+      node.connect(gain);
+      gain.connect(master);
+      node.start(ctx.currentTime + late);
+    };
+    play(boomBuffer, 1, 0.12);
+    if (crackle) play(fizzBuffer, 0.5, 0.5);
+  }
+
   function bell(freq = 528, volume = 0.13) {
     [1, 2.76, 5.4].forEach((ratio, i) => {
       const osc = ctx.createOscillator();
@@ -154,5 +191,5 @@ const createSound = ctx => {
     for (const { tag } of tracks) if (tag) document.hidden ? tag.pause() : tag.play().catch(() => {});
   });
 
-  return { fire, step, shred, bell, music, mute, tick };
+  return { fire, step, shred, bell, boom, music, mute, tick };
 };

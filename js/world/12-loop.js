@@ -13,6 +13,7 @@ function tick(dt, s, st) {
   const now = performance.now();
   if (prevT) adapt((now - prevT) / 1000);
   prevT = now;
+  const lookUp = Fireworks.update(dt, s, st.show);
   purpleMix += ((st.purple ? 1 : 0) - purpleMix) * Math.min(1, dt * 3);
   const fl = calm ? 1 : 0.9 + 0.07 * Math.sin(s * 11) + 0.05 * Math.sin(s * 17.3) + 0.04 * Math.sin(s * 5.1);
   heat += ((st.match ? 0.4 : 0) + st.blaze + st.breath * 0.5 - heat) * Math.min(1, dt * 2);
@@ -223,6 +224,8 @@ function tick(dt, s, st) {
     want.set(st.x + dir[0] * near, 1.5 + dir[1] * near, st.z + dir[2] * near);
     aim.set(st.x, mixValue(2.5, 1.4, clamp((view.pitch - 0.2) / 0.6, 0, 1)), st.z);
   }
+  // 불꽃놀이 동안에는 하늘이 보이게 고개를 든다
+  if (st.mode === 'play' || st.mode === 'rest') aim.y += lookUp * 0.22 * want.distanceTo(aim);
   const e = first ? 1 : 1 - Math.exp(-(st.mode === 'play' ? st.settle : st.mode === 'burn' ? 2.6 : 1.6) * dt);
   first = false;
   eye.lerp(want, e);
@@ -258,4 +261,5 @@ const World = {
   view,
   seats: SEATS,
   logSeats: LOG_SEATS,
+  roastTime: ROAST_TIME,
 };

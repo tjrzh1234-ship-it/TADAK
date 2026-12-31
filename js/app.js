@@ -90,7 +90,7 @@
     );
     await Promise.race([
       Promise.all([
-        document.fonts?.load('40px "Yeon Sung"', '서고만물상우체국찻집감정소각장'),
+        document.fonts?.load('40px "Yeon Sung"', '서고만물상우체국찻집감정소각장' + FIREWORKS.cheers.join('')),
         document.fonts?.load('40px "Gowun Dodum"', '고양이집배원부엉이서기나방떠돌이상인거북이찻집주인'),
       ]),
       new Promise(r => setTimeout(r, 2500)),
@@ -102,6 +102,7 @@
       await loadScript('js/world/' + f);
     }
     world = World;
+    World.onBoom = (size, crackle) => audible() && sounds.boom(size, crackle);
     World.onTap = (k, x, z) => {
       if (busy()) return;
       if (k !== 'ground') return visit(k);
@@ -130,7 +131,13 @@
   };
   let jog = false,
     blaze = 0;
-  const purple = () => isOn('potion') || [...others.values()].some(o => o.f);
+  /* 보랏빛 불꽃. 누가 피우든 정해진 시간만 탄다.
+     피운 사람의 화면이 멈춰 꺼졌다는 소식이 안 와도, 받는 쪽에서 시간을 재서 끈다 */
+  const POTION = ITEMS.find(i => i.id === 'potion');
+  let potionUntil = load('potionUntil', 0);
+  const potionLeft = () => clamp(potionUntil - Date.now(), 0, POTION.minutes * 60e3);
+  const potionPeer = () => [...others.values()].find(o => o.f && Date.now() < o.fUntil);
+  const purple = () => potionLeft() > 0 || !!potionPeer();
   const orbs = {},
     glowImage = c =>
       (orbs[c] ??= (() => {
@@ -246,22 +253,33 @@
       b: player.burns,
       t: player.burnAt,
       p: player.pats,
-      f: isOn('potion') ? 1 : 0,
+      f: potionLeft() > 0 ? 1 : 0,
+      m: hero.snack >= 0 ? 1 : 0,
     };
     const text = JSON.stringify(state);
     if (!force && text === lastSent) return;
     // 멈추거나 앉거나 태운 것은 바로, 걷는 중에는 간격을 두고 알린다
-    const motion = [walking, state.s, state.b, state.p, state.f].join();
+    const motion = [walking, state.s, state.b, state.p, state.f, state.m].join();
     const now = Date.now();
     const gap = motion === lastMotion ? 400 + 60 * others.size : 100;
     if (!force && now - sentAt < gap) return;
     sentAt = now;
     lastSent = text;
     lastMotion = motion;
+    // 늦게 들어온 사람도 굽던 중간부터 보게 지난 시간을 함께 보낸다
+    if (state.m) state.m = +Math.max(0.1, hero.snack).toFixed(1);
     room.send(state).catch(() => {});
   }
 
   const speak = (o, t) => o?.say(t);
+  // 화면 위쪽에 잠깐 떴다 사라지는 소식
+  let newsTimer = 0;
+  function news(text) {
+    $('news').textContent = text;
+    $('news').classList.add('on');
+    clearTimeout(newsTimer);
+    newsTimer = setTimeout(() => $('news').classList.remove('on'), 5000);
+  }
   function peerLeft(id) {
     others.get(id)?.a.remove();
     others.delete(id);
@@ -282,6 +300,10 @@
     }
     if (o.n !== n) o.a.label((o.n = n));
     if (o.c !== c) o.a.color((o.c = c));
+    if (d.f === 1 && !o.f) {
+      o.fUntil = Date.now() + POTION.minutes * 60e3;
+      news(`${n}님이 보랏빛 불꽃을 피웠어요`);
+    }
     Object.assign(o, {
       tx: x,
       tz: z,
@@ -291,6 +313,9 @@
       sit: clamp(toNumber(d.s) | 0, 0, 2),
       f: d.f === 1,
     });
+    const roasting = clamp(toNumber(d.m), 0, 60);
+    if (!!roasting !== !!o.m) o.a.roast(roasting > 0, roasting);
+    o.m = roasting;
     if (toNumber(d.t) > 0) burns.set(id, Math.min(Date.now(), d.t));
     if (toNumber(d.b) > o.b) {
       o.b = d.b;
@@ -944,23 +969,59 @@
     $('purse').textContent = `가진 재 ${ashCount}개`;
     $('shop').innerHTML = ITEMS.map(i => {
       const o = ownedItems[i.id];
-      return `<li><img src="art/${i.id}.png" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${o == null && ashCount >= i.cost ? 'go' : ''}" ${o == null && ashCount < i.cost ? 'disabled' : ''}>${o == null ? `재 ${i.cost}개` : o ? '쓰는 중' : '꺼 둠'}</button></li>`;
+      if (i.minutes) {
+        const left = Math.ceil(potionLeft() / 1000);
+        const label = left
+          ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} 남음`
+          : potionPeer()
+            ? '타는 중'
+            : `재 ${i.cost}개`;
+        const open = !purple() && ashCount >= i.cost;
+        return `<li><img src="art/${i.id}.png" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${open ? 'go' : ''}" ${open ? '' : 'disabled'}>${label}</button></li>`;
+      }
+      return `<li><img src="art/${i.id}.png" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${o == null && ashCount >= i.cost ? 'go' : ''}" ${o == null && ashCount < i.cost ? 'disabled' : ''}>${o == null ? `재 ${i.cost}개` : o ? '끄기' : '켜기'}</button></li>`;
     }).join('');
   }
   $('shop').onclick = e => {
     const b = e.target.closest('button');
     if (!b) return;
     const i = ITEMS.find(k => k.id === b.dataset.i);
+    if (i.minutes) {
+      if (purple() || ashCount < i.cost) return;
+      addAsh(-i.cost);
+      potionUntil = Date.now() + i.minutes * 60e3;
+      save('potionUntil', potionUntil);
+      $('pSay').textContent = `${i.name}을 피웠어요. ${i.minutes}분 동안 모두에게 보여요.`;
+      drawShop();
+      return;
+    }
     if (ownedItems[i.id] == null) {
       if (ashCount < i.cost) return;
       addAsh(-i.cost);
       ownedItems[i.id] = 1;
       $('pSay').textContent = `${i.name}, 잘 골랐어요. 바로 켜 뒀어요.`;
-    } else ownedItems[i.id] = ownedItems[i.id] ? 0 : 1;
+    } else {
+      ownedItems[i.id] = ownedItems[i.id] ? 0 : 1;
+      $('pSay').textContent = `${i.name}, ${ownedItems[i.id] ? '다시 켰어요.' : '꺼 뒀어요.'}`;
+    }
     save('own', ownedItems);
     drawShop();
     $('shop').querySelector(`[data-i=${i.id}]`).focus();
   };
+
+  // 예전에 산 '계속 켜 두는' 보랏빛 불꽃은 그때 낸 재 8개로 돌려준다
+  if (ownedItems.potion != null) {
+    delete ownedItems.potion;
+    save('own', ownedItems);
+    addAsh(8);
+  }
+  let wasPurple = false;
+  setInterval(() => {
+    const now = purple();
+    if (wasPurple && !now) news('보랏빛 불꽃이 사그라들었어요');
+    if ((now || wasPurple) && panel.open && !$('shop').closest('section').hidden) drawShop();
+    wasPurple = now;
+  }, 1000);
 
   /* 거북이 */
   function sitDown(timed) {
@@ -985,6 +1046,7 @@
       for (const i of ['dock', 'act', 'pat', 'help']) $(i).hidden = true;
       $('rest').hidden = false;
       $('ring').hidden = !timed;
+      $('roast').hidden = timed;
       $('restT').textContent = timed ? '' : '아무것도 안 해도 괜찮아요.';
       share();
       updateHud();
@@ -1018,6 +1080,7 @@
       $('rest').hidden = false;
       $('ring').hidden = true;
       $('restT').textContent = '';
+      $('roast').hidden = false;
       updateHud();
     });
   }
@@ -1027,6 +1090,7 @@
       player.face = null;
     }
     rest = null;
+    hero.roast(false);
     player.sit = 0;
     $('rest').hidden = true;
     $('help').hidden = $('dock').hidden = $('pat').hidden = false;
@@ -1035,6 +1099,58 @@
     updateHud();
   }
   $('stand').onclick = stand;
+
+  /* 마시멜로 굽기. 움직임은 09-avatar.js에 있고, 여기서는 안내 글과 카메라만 맡는다 */
+  $('roast').onclick = () => {
+    if (!rest || hero.snack >= 0) return;
+    hero.roast(true);
+    rest.roast = { text: $('restT').textContent, rang: false, cam: null };
+    $('roast').hidden = true;
+    share();
+  };
+  function tickRoast(dt) {
+    const roast = rest?.roast;
+    if (!roast) return;
+    const t = hero.snack;
+    const left = Math.ceil(world.roastTime - t);
+    let text = '';
+    if (t < 0) {
+      text = roast.text;
+      $('roast').textContent = '하나 더 굽기';
+      $('roast').hidden = false;
+    } else if (left > 0) text = (left > 6 ? '노릇노릇 굽는 중 ' : '거의 다 됐어요 ') + left + '초';
+    if ($('restT').textContent !== text) $('restT').textContent = text;
+    if (t >= world.roastTime && !roast.rang) {
+      roast.rang = true;
+      bell(784, 0.06);
+    }
+
+    // 굽는 모습과 먹는 얼굴이 잘 보이게 돌아갔다가 제자리로 온다. 직접 화면을 돌리면 그만둔다
+    if (rest.log && !calm) {
+      const view = world.view;
+      if (!roast.cam)
+        roast.cam = { back: { yaw: view.yaw, pitch: view.pitch, dist: view.dist }, yaw: view.yaw, pitch: view.pitch };
+      const cam = roast.cam;
+      if (cam && !cam.off) {
+        if (Math.abs(view.yaw - cam.yaw) + Math.abs(view.pitch - cam.pitch) > 0.001) cam.off = true;
+        else {
+          // 굽는 동안은 마시멜로가 보이는 옆쪽, 먹을 때는 얼굴이 보이는 앞쪽
+          const goal =
+            t < 0
+              ? cam.back
+              : t < world.roastTime - 1.5
+                ? { yaw: rest.log.ry + 1.95, pitch: 0.24, dist: 5.2 }
+                : { yaw: rest.log.ry + 0.75, pitch: 0.36, dist: 4.5 };
+          const k = 1 - Math.exp(-(t > 0 && t < 4 ? 1.4 : 2.6) * dt);
+          view.yaw = cam.yaw = angle(view.yaw, goal.yaw, k);
+          view.pitch = cam.pitch = view.pitch + (goal.pitch - view.pitch) * k;
+          view.dist += (goal.dist - view.dist) * k;
+          if (t < 0 && Math.abs(view.dist - goal.dist) < 0.05) cam.off = true;
+        }
+      }
+    }
+    if (t < 0 && (!roast.cam || roast.cam.off || calm)) rest.roast = null;
+  }
   function tickRest(now) {
     if (!rest?.timed || rest.over) return;
     const t = Math.max(0, now - rest.t0) / 1000,
@@ -1089,6 +1205,7 @@
   };
   $('nick').value = player.nick;
   $('shared').hidden = !SERVER.url;
+  $('times').textContent = `매일 ${FIREWORKS.times.map(t => t.replace(':00', '시').replace('24시', '자정')).join(', ')}에 불꽃놀이가 열려요.`;
   function enter() {
     player.nick = $('nick').value.trim();
     save('nick', player.nick);
@@ -1106,6 +1223,40 @@
     sound();
     enter();
   };
+
+  /* 불꽃놀이 시간표. 방문자 컴퓨터의 시계로 재므로 서버가 없어도 모두 같은 때에 시작한다 */
+  const KST = 9 * 3600e3,
+    DAY = 86400e3;
+  const demoShow = new URLSearchParams(location.search).has('show');
+  let showSaid = '';
+  function currentShow() {
+    const now = Date.now();
+    if (!inside) return null;
+    const starts = [];
+    if (demoShow) starts.push({ at: Math.round((performance.timeOrigin + entered) / 1000) * 1000 + 4000, turn: 0 });
+    const today = Math.floor((now + KST) / DAY) * DAY - KST;
+    for (const day of [today - DAY, today])
+      FIREWORKS.times.forEach((time, i) => {
+        const [hour, minute] = time.split(':').map(Number);
+        const turn = Math.round((day + KST) / DAY) * FIREWORKS.times.length + i;
+        starts.push({ at: day + (hour * 60 + minute) * 60e3, turn });
+      });
+    const show = starts.find(({ at }) => now >= at - 60e3 && now < at + world.showLength * 1000);
+    if (!show) return null;
+    const start = show.at;
+    const t = (now - start) / 1000;
+    const say = t < 0 ? '1분 뒤에 불꽃놀이가 시작돼요' : t < 5 ? '밤이 깊어졌어요. 하늘을 올려다보세요' : '';
+    if (say && showSaid !== start + say) {
+      showSaid = start + say;
+      if (!demoShow || t >= 0) news(say);
+    }
+    if (t < 0) return null;
+    const text = FIREWORKS.cheers[show.turn % FIREWORKS.cheers.length];
+    if (t > 72 && $('cheer').textContent !== text) $('cheer').textContent = text;
+    // 바닥을 내려다보고 있었다면 시작할 때 한 번 눈높이를 올려 준다
+    if (t > 3 && t < 8 && !calm && world.view.pitch > 0.24) world.view.pitch -= (world.view.pitch - 0.2) * 0.03;
+    return { t, seed: start / 1000, text };
+  }
 
   // 매 프레임
   const SPOTS = [
@@ -1287,6 +1438,7 @@
     if (a.hidden === !!near) a.hidden = !near;
     if (near && a.textContent !== near.t) a.textContent = near.t;
     tickRest(now);
+    tickRoast(dt);
     tickSound();
     world.tick(dt, s, {
       x: player.x,
@@ -1301,6 +1453,7 @@
       match: isOn('match'),
       purple: purple(),
       incense: isOn('incense'),
+      show: currentShow(),
       stars,
     });
   }

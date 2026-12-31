@@ -31,4 +31,4 @@ glRenderer.toneMappingExposure = 1.5;
 glRenderer.shadowMap.enabled = true;
 glRenderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(),
-  cam = new T.PerspectiveCamera(42, 1, 0.1, 220);
+  cam = new T.PerspectiveCamera(42, 1, 0.1, 320);

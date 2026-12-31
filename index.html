@@ -34,9 +34,13 @@
           </div>
         </div>
         <p class="tiny" id="shared" hidden>다른 방문자에게는 별명과 움직임만 보여요. 적은 글은 보이지 않아요.</p>
+        <p class="tiny" id="times"></p>
         <button class="go" id="start" disabled>그림을 펼치는 중</button>
       </form>
     </section>
+
+    <p id="news" role="status"></p>
+    <p id="cheer" role="status"></p>
 
     <button id="act" class="go" hidden></button>
     <nav id="dock" aria-label="마을 안내" hidden></nav>
@@ -45,7 +49,10 @@
     <div id="rest" hidden>
       <div id="ring"><i></i><b id="breath" aria-live="off"></b></div>
       <p id="restT"></p>
-      <button id="stand">일어나기</button>
+      <div class="row">
+        <button class="go" id="roast" hidden>마시멜로 굽기</button>
+        <button id="stand">일어나기</button>
+      </div>
     </div>
 
     <dialog id="panel" aria-labelledby="pName">
@@ -110,7 +117,7 @@
           <section data-p="moth" class="main" style="padding: 0">
             <p class="purse" id="purse"></p>
             <ul class="list" id="shop"></ul>
-            <p class="tiny">재는 종이를 태우거나 파쇄하면 3, 편지를 맡기면 2, 3분 호흡을 마치면 5개 모여요.</p>
+            <p class="tiny">재는 종이를 태우거나 파쇄하면 3, 편지를 맡기면 2, 3분 호흡을 마치면 5개 모여요. 산 물건은 직접 끌 때까지 켜져 있고, 보랏빛 불꽃만 3분 뒤에 꺼져요.</p>
           </section>
 
           <section data-p="turtle" class="main" style="padding: 0">

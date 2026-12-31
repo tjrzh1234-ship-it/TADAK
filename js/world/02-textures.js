@@ -293,7 +293,7 @@ const CHAR_GLOW = `
   float patchy = 0.5 + 0.5 * sin(vWp.x * 5.3 + vWp.y * 4.1) * sin(vWp.z * 6.1 - vWp.y * 3.3 + 1.0);
   crack *= smoothstep(0.35, 0.85, patchy);
   float burning = 1.0 - smoothstep(0.3, 1.9, vWp.y);
-  totalEmissiveRadiance += (vec3(0.9, 0.16, 0.02) * crack * burning * 1.1 + vec3(0.05, 0.007, 0.0) * burning) * uFire.r;
+  totalEmissiveRadiance += (mix(vec3(0.9, 0.16, 0.02), vec3(0.55, 0.12, 1.1), smoothstep(0.7, 1.2, uFire.b / max(uFire.r, 0.01))) * crack * burning * 1.1 + vec3(0.05, 0.007, 0.0) * burning) * uFire.r;
 `;
 
 function patch(m, grime, leaf, land, charred) {

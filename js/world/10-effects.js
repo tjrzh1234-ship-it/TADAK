@@ -146,14 +146,14 @@ const flameMaterial = () =>
         vec3 color = mix(vec3(0.42, 0.035, 0.004), vec3(1.15, 0.24, 0.02), smoothstep(0.04, 0.34, temp));
         color = mix(color, vec3(1.7, 0.68, 0.1), smoothstep(0.3, 0.66, temp));
         color = mix(color, vec3(1.75, 1.05, 0.34), smoothstep(0.66, 1.05, temp));
-        vec3 violet = mix(vec3(0.12, 0.02, 0.4), vec3(0.6, 0.2, 1.5), smoothstep(0.04, 0.4, temp));
-        violet = mix(violet, vec3(1.35, 0.95, 1.9), smoothstep(0.5, 1.05, temp));
+        vec3 violet = mix(vec3(0.05, 0.008, 0.2), vec3(0.3, 0.05, 0.8), smoothstep(0.04, 0.4, temp));
+        violet = mix(violet, vec3(0.78, 0.42, 1.3), smoothstep(0.5, 1.05, temp));
         color = mix(color, violet, purple);
         // 장작에 닿은 밑동은 푸르스름하고 투명하다
         color += vec3(0.02, 0.07, 0.3) * (1.0 - smoothstep(0.0, 0.13, y)) * (1.0 - purple);
 
         float alpha = smoothstep(0.0, 0.5, heat) * fade;
-        gl_FragColor = vec4(color * alpha * 0.56, alpha * 0.46);
+        gl_FragColor = vec4(color * alpha * 0.56, alpha * mix(0.46, 0.56, purple));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

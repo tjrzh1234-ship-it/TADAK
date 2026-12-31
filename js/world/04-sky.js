@@ -7,7 +7,8 @@ const skyM = new T.MeshBasicMaterial({
     fog: false,
     toneMapped: true,
   }),
-  sky = new T.Mesh(new T.SphereGeometry(180, 40, 24), skyM);
+  // 달과 별은 마을 한가운데서 160m에 떠 있다. 마을 끝까지 걸어가도 하늘에 파묻히지 않게 넉넉히 키운다
+  sky = new T.Mesh(new T.SphereGeometry(260, 40, 24), skyM);
 scene.add(sky);
 const ridgeM = new T.MeshBasicMaterial({
     color: new T.Color(1.5, 1.5, 1.5),
