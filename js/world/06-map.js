@@ -13,6 +13,12 @@ const rand = (a = 1, b = 0) => b + random() * (a - b),
   live = (a = 1, b = 0) => b + Math.random() * (a - b),
   pick = a => a[Math.floor(random() * a.length * 0.9999)];
 
+// 향 세 자루가 꽂힌 자리와 기울기 [좌우, 앞뒤, 기울기]
+const INCENSE = [
+  [-0.035, 0.01, 0.1],
+  [0, -0.02, 0],
+  [0.035, 0.012, -0.1],
+];
 const orb = (color, size, opacity = 1, addv = true) => {
   const s = new T.Sprite(
     new T.SpriteMaterial({

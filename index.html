@@ -5,6 +5,20 @@
     <title>감정소각장</title>
     <meta name="description" content="화나는 일, 후회, 짜증을 종이에 적어 모닥불에 태우는 밤의 한옥 마을" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#2c2f63" />
+
+    <!-- 카카오톡, 스레드, 인스타그램에 주소를 붙일 때 보이는 제목과 그림 -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="감정소각장" />
+    <meta property="og:title" content="감정소각장" />
+    <meta property="og:description" content="오늘 밤 마음에 걸린 일을 적어서, 모닥불에 태우고 가세요." />
+    <meta property="og:image" content="share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="art/icon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Nanum+Pen+Script&family=Yeon+Sung&display=swap"
@@ -25,7 +39,7 @@
       <p>오늘 밤 마음에 걸린 일을 적어서, 태우고 가세요.</p>
       <form id="enter">
         <div id="me">
-          <img id="mine" src="art/sum0.png" alt="목도리를 두르고 집게를 든 숯 아바타" />
+          <img id="mine" src="art/sum0.webp" width="384" height="492" fetchpriority="high" alt="목도리를 두르고 집게를 든 숯 아바타" />
           <div>
             <label for="nick"
               >별명<input type="text" id="nick" maxlength="10" autocomplete="off" placeholder="지나가던 숯"
@@ -33,9 +47,10 @@
             <fieldset id="scarves"><legend>목도리 색</legend></fieldset>
           </div>
         </div>
-        <p class="tiny" id="shared" hidden>다른 방문자에게는 별명과 움직임만 보여요. 적은 글은 보이지 않아요.</p>
+        <p class="tiny" id="shared" hidden>다른 방문자에게는 별명과 움직임이 보여요. 태우는 글은 아무에게도 보이지 않아요.</p>
         <p class="tiny" id="times"></p>
-        <button class="go" id="start" disabled>그림을 펼치는 중</button>
+        <div id="load" role="progressbar" aria-label="마을을 짓는 정도" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+        <button class="go" id="start" disabled>마을을 짓는 중 0%</button>
       </form>
     </section>
 
@@ -120,6 +135,33 @@
             <p class="tiny">재는 종이를 태우거나 파쇄하면 3, 편지를 맡기면 2, 3분 호흡을 마치면 5개 모여요. 산 물건은 직접 끌 때까지 켜져 있고, 보랏빛 불꽃만 3분 뒤에 꺼져요.</p>
           </section>
 
+          <section data-p="board" class="main" style="padding: 0">
+            <div class="chips" id="noteKind">
+              <button data-kind="0">모두에게</button><button data-kind="1">나에게</button>
+              <span id="noteColor">
+                <button data-color="0" aria-label="노란 종이"></button><button data-color="1" aria-label="분홍 종이"></button
+                ><button data-color="2" aria-label="초록 종이"></button><button data-color="3" aria-label="파란 종이"></button
+                ><button data-color="4" aria-label="보라 종이"></button>
+              </span>
+            </div>
+            <textarea class="letter" id="note" maxlength="80" aria-label="마음줄에 걸 글" placeholder="하고 싶은 말을 80자까지 적어 주세요"></textarea>
+            <div class="row"><button class="go" id="hang">마음줄에 걸기</button></div>
+            <p class="tiny" id="noteMsg" role="status"></p>
+            <ul id="notes"></ul>
+            <p class="tiny" id="noNotes" hidden>아직 걸린 글이 없어요. 첫 글을 걸어 주세요.</p>
+            <button id="moreNotes" hidden>지난 글 더 보기</button>
+            <div id="keeper" hidden>
+              <form id="keeperForm">
+                <b>관리자 들어가기</b>
+                <input type="email" id="keeperMail" autocomplete="username" placeholder="이메일" aria-label="이메일" required />
+                <input type="password" id="keeperPass" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" required />
+                <button class="go">들어가기</button>
+              </form>
+              <div class="row" id="keeperTools" hidden><button class="go" id="openShow">모두에게 불꽃놀이 열기</button></div>
+              <p class="tiny" id="keeperMsg" role="status"></p>
+            </div>
+          </section>
+
           <section data-p="turtle" class="main" style="padding: 0">
             <ul class="list">
               <li>
@@ -149,10 +191,9 @@
       </div>
     </dialog>
 
-    <script src="lib/three-kit.min.js"></script>
-    <script src="art.js"></script>
-    <script src="js/settings.js"></script>
-    <script src="js/sound.js"></script>
-    <script src="js/app.js"></script>
+    <script defer src="lib/three-kit.min.js"></script>
+    <script defer src="js/settings.js"></script>
+    <script defer src="js/sound.js"></script>
+    <script defer src="js/app.js"></script>
   </body>
 </html>

@@ -49,6 +49,16 @@ const KILN = {
   at: [0, -0.9],
   says: ['적고, 넣고, 타는 소리만 들으면 돼요.'],
 };
+// 글을 적어 걸어 두는 줄. ry는 바라보는 방향
+const BOARD = {
+  name: '마음줄',
+  role: '하고 싶은 말을 걸어 두는 곳',
+  x: -3.6,
+  z: -14.6,
+  ry: 0.33,
+  at: [-2.9, -12.5],
+  says: ['누군가에게, 또는 나에게 하고 싶은 말을 적어 걸어 두세요.', '여기 걸린 말은 마을에 온 모두가 읽을 수 있어요.'],
+};
 const ITEMS = [
   { id: 'match', name: '성냥 묶음', cost: 3, text: '불이 더 세게 타올라요. 타닥 소리도 커져요.' },
   { id: 'letters', name: '오래된 편지 묶음', cost: 5, text: '쓸 말이 안 떠오를 때 질문을 한 장씩 뽑아요.' },
@@ -89,12 +99,15 @@ const WORLD_FILES = [
   '05-nature.js',
   '06-map.js',
   '07-buildings.js',
+  '07b-yard.js',
+  '07c-lighting.js',
   '08-npc.js',
   '09-avatar.js',
   '10-effects.js',
   '11-movement.js',
   '12-loop.js',
   '13-fireworks.js',
+  '14-board.js',
 ];
 
 /* 소리. volume은 0(안 들림)~1(가장 크게).
@@ -102,7 +115,7 @@ const WORLD_FILES = [
 const SOUND = {
   fire: { file: 'sound/fire.mp3', volume: 0.425, loop: 70 },
   wind: { file: 'sound/wind.mp3', volume: 0.22, loop: 54 },
-  music: { file: 'sound/music.mp3', volume: 0.252 },
+  music: { file: 'sound/music.mp3', volume: 0.32, loop: 127 },
   fireworks: 0.5,
 };
 
@@ -129,3 +142,6 @@ const FIREWORKS = {
     '지금 이대로도 충분해요',
   ],
 };
+
+// 별명에 들어가면 '지나가던 숯'으로 바꿔 보여 주는 말. 마음줄에 적는 글은 서버가 따로 걸러 낸다
+const BAD_NAME = /[씨씹쓰시][이]?[발팔벌빨]|[ㅅㅆ][ㅂㅃ]|ㅂㅅ|ㅈㄹ|병신|븅신|새끼|지랄|좆|존나|느금마|창녀|섹스|보지|자지|fuck|shit|bitch/i;

@@ -76,6 +76,10 @@ const createSound = ctx => {
     fireTrack.level((0.26 + 0.74 * near) * (1 + roar * 0.15), 0.3);
     fireTone.frequency.setTargetAtTime(2200 + 13000 * near, now, 0.3);
     blazeGain.gain.setTargetAtTime(roar, now, 0.6);
+    if (musicOn && Math.abs(near - nearFire) > 0.05) {
+      nearFire = near;
+      musicTrack.level(1 + 0.3 * near, 0.8);
+    }
   }
 
   // 흙길 발소리
@@ -106,6 +110,24 @@ const createSound = ctx => {
     node.connect(gain);
     gain.connect(master);
     node.start();
+  }
+
+  // 토닥토닥: 목도리를 가볍게 두드리는 소리
+  function pat() {
+    for (let i = 0; i < 6; i++) {
+      const node = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      const soft = ctx.createBiquadFilter();
+      node.buffer = steps[i % steps.length];
+      node.playbackRate.value = rand(0.62, 0.72);
+      soft.type = 'lowpass';
+      soft.frequency.value = 420;
+      gain.gain.value = 0.55;
+      node.connect(soft);
+      soft.connect(gain);
+      gain.connect(master);
+      node.start(ctx.currentTime + 0.35 + i * 0.37);
+    }
   }
 
   // 파쇄기: 종이가 갈리는 거친 소리
@@ -173,7 +195,13 @@ const createSound = ctx => {
     });
   }
 
-  const music = on => musicTrack.level(on ? 1 : 0, 0.8);
+  // 불 가까이에서는 음악이 불소리에 묻히지 않게 조금 키운다
+  let musicOn = false;
+  let nearFire = 0;
+  const music = on => {
+    musicOn = on;
+    musicTrack.level(on ? 1 + 0.3 * nearFire : 0, 0.8);
+  };
 
   let muted = false;
   function mute(on) {
@@ -191,5 +219,5 @@ const createSound = ctx => {
     for (const { tag } of tracks) if (tag) document.hidden ? tag.pause() : tag.play().catch(() => {});
   });
 
-  return { fire, step, shred, bell, boom, music, mute, tick };
+  return { fire, step, pat, shred, bell, boom, music, mute, tick };
 };

@@ -32,6 +32,7 @@
     burns: 0,
     burnAt: 0,
     pats: 0,
+    patTo: '',
     glide: null,
   };
   let burnLog = load('log', []),
@@ -67,44 +68,52 @@
       el.onerror = () => no(Error(src));
       document.body.append(el);
     });
-  const images = {};
   let world = null,
     hero = null;
+  // 표면 무늬와 마을을 한 조각씩 만들고, 사이사이 화면이 움직일 틈을 준다
   const ready = (async () => {
-    const k = Object.keys(ART_DATA);
-    let n = 0;
-    await Promise.all(
-      k.map(
-        i =>
-          new Promise((ok, no) => {
-            const m = new Image();
-            m.onload = () => {
-              images[i] = m;
-              $('start').textContent = `마을을 짓는 중 ${Math.round((++n / k.length) * 60)}%`;
-              ok();
-            };
-            m.onerror = no;
-            m.src = ART_DATA[i];
-          })
-      )
-    );
-    await Promise.race([
+    const breath = () => new Promise(r => setTimeout(r, 16));
+    let done = 0,
+      total = WORLD_FILES.length;
+    const progress = () => {
+      const percent = Math.round((done / total) * 100);
+      $('start').textContent = `마을을 짓는 중 ${percent}%`;
+      $('load').setAttribute('aria-valuenow', percent);
+      $('load').firstElementChild.style.width = percent + '%';
+    };
+    progress();
+    const fonts = Promise.race([
       Promise.all([
-        document.fonts?.load('40px "Yeon Sung"', '서고만물상우체국찻집감정소각장' + FIREWORKS.cheers.join('')),
+        document.fonts?.load('40px "Yeon Sung"', '서고만물상우체국찻집감정소각장마음줄' + FIREWORKS.cheers.join('')),
         document.fonts?.load('40px "Gowun Dodum"', '고양이집배원부엉이서기나방떠돌이상인거북이찻집주인'),
       ]),
       new Promise(r => setTimeout(r, 2500)),
     ]).catch(() => {});
-    let done = 0;
     for (const f of WORLD_FILES) {
-      $('start').textContent = `마을을 짓는 중 ${60 + Math.round((done++ / WORLD_FILES.length) * 40)}%`;
-      await new Promise(r => setTimeout(r, 20));
+      if (f.startsWith('07-')) await fonts;
+      await breath();
       await loadScript('js/world/' + f);
+      if (f.startsWith('02-')) {
+        const names = [...new Set(Object.values(materials).map(m => m.o?.tex).filter(Boolean))];
+        total += names.length;
+        for (const name of names) {
+          await breath();
+          SURFACES[name].t ||= SURFACES[name]();
+          done++;
+          progress();
+        }
+      }
+      done++;
+      progress();
     }
     world = World;
+    World.people = () => [...others].filter(([, o]) => o.a).map(([id, o]) => ({ id, x: o.x, z: o.z, sit: o.sit }));
     World.onBoom = (size, crackle) => audible() && sounds.boom(size, crackle);
     World.onTap = (k, x, z) => {
+      // 앉아서도 옆 사람은 토닥일 수 있다
+      if (k === 'person' && rest && !rest.timed) return patSomeone(x);
       if (busy()) return;
+      if (k === 'person') return patSomeone(x);
       if (k !== 'ground') return visit(k);
       // 통나무를 누르면 가서 앉는다
       const seat = world.logSeats.find(q => Math.hypot(q.x - x, q.z - z) < 0.75);
@@ -192,11 +201,13 @@
   function bell(freq, volume) {
     if (audible()) sounds.bell(freq, volume);
   }
+  // 전화나 다른 앱 때문에 소리가 끊겼으면 다음에 화면을 누를 때 이어서 튼다
+  addEventListener('pointerdown', () => AC && AC.state !== 'running' && AC.resume());
   function tickSound() {
     if (!audible()) return;
     const toFire = Math.hypot(player.x, player.z + 4) - 2;
     const toCamp = (Math.hypot(player.x + 9.6, player.z - 14) - 1) * 1.3;
-    const near = blaze || rest ? 1 : clamp(1 - Math.min(toFire, toCamp) / 22, 0, 1) ** 1.6;
+    const near = blaze ? 1 : rest ? 0.75 : clamp(1 - Math.min(toFire, toCamp) / 22, 0, 1) ** 1.6;
     sounds.fire(near, Math.min(1, blaze + (isOn('match') ? 0.35 : 0)));
     sounds.tick();
   }
@@ -253,6 +264,7 @@
       b: player.burns,
       t: player.burnAt,
       p: player.pats,
+      to: player.patTo,
       f: potionLeft() > 0 ? 1 : 0,
       m: hero.snack >= 0 ? 1 : 0,
     };
@@ -286,9 +298,13 @@
     updateHud();
   }
   // 다른 사람이 보낸 값은 믿지 않고 하나씩 범위를 확인해서 쓴다
+  const goodName = n => {
+    const name = String(n || '').trim().slice(0, 10);
+    return !name || BAD_NAME.test(name) ? '지나가던 숯' : name;
+  };
   function peerState(id, d) {
     if (!world || !Number.isFinite(d.x) || !Number.isFinite(d.z)) return;
-    const n = String(d.n || '지나가던 숯').slice(0, 10),
+    const n = goodName(d.n),
       c = clamp(toNumber(d.c) | 0, 0, 4),
       x = clamp(d.x, -30, 30),
       z = clamp(d.z, -26, 26);
@@ -325,7 +341,16 @@
     }
     if (toNumber(d.p) > o.p) {
       o.p = d.p;
-      speak(o.a, '토닥토닥');
+      const mine = room && d.to === room.me;
+      const target = mine ? hero : others.get(d.to)?.a;
+      if (target && target !== o.a) {
+        o.a.pat(target);
+        target.patted();
+      } else speak(o.a, '토닥토닥');
+      if (mine) {
+        news(`${n}님이 토닥여 줬어요`);
+        if (audible()) sounds.pat();
+      }
     }
     updateHud();
   }
@@ -349,6 +374,10 @@
         updateHud();
       },
       onLeave: peerLeft,
+      onNews(what) {
+        if (what === 'board') refreshNotes();
+        if (what === 'show') setTimeout(loadShows, Math.random() * 1500);
+      },
       onState: peerState,
       onOnline(ids) {
         for (const id of [...others.keys()]) if (!ids.includes(id)) peerLeft(id);
@@ -360,11 +389,54 @@
   setInterval(share, 100);
   setInterval(updateHud, 5000);
   updateHud();
-  $('pat').onclick = () => {
+  /* 토닥토닥. 가까이 있는 사람에게 다가가서 토닥여 준다. 아무도 없으면 혼자 손을 흔든다 */
+  let patAt = -1e9,
+    patHint = false;
+  const apart = o => Math.hypot(o.x - player.x, o.z - player.z);
+  function someoneNear() {
+    const reach = rest ? 1.8 : 7;
+    let best = null;
+    for (const [id, o] of others) if (o.a && apart(o) < reach && (!best || apart(o) < apart(others.get(best)))) best = id;
+    return best;
+  }
+  function patNow(id) {
+    const o = others.get(id);
+    patAt = performance.now();
     player.pats++;
-    speak(hero, '토닥토닥');
+    player.patTo = o ? id : '';
+    if (o) {
+      if (!rest) player.face = Math.atan2(o.x - player.x, o.z - player.z);
+      hero.pat(o.a);
+      o.a.patted();
+      if (audible()) sounds.pat();
+    } else speak(hero, '토닥토닥');
     share();
-  };
+  }
+  function patSomeone(id) {
+    if (!inside || player.glide || performance.now() - patAt < 2800) return;
+    const o = others.get(id);
+    if (!o?.a) return patNow('');
+    if (apart(o) < (rest ? 1.8 : 1.45)) return patNow(id);
+    if (rest) return;
+    // 통나무에 앉은 사람은 앞에서, 서 있는 사람은 내가 온 쪽에서 다가간다
+    const seat = o.sit === 2 && world.logSeats.find(q => Math.hypot(q.x - o.x, q.z - o.z) < 0.5);
+    const from = seat ? seat.ry : Math.atan2(player.x - o.x, player.z - o.z);
+    const spots = [0, 0.6, -0.6, 1.2, -1.2, 2, -2, 3.1].map(a => [o.x + Math.sin(from + a) * 1.05, o.z + Math.cos(from + a) * 1.05]);
+    const spot = seat ? seat.front : spots.find(p => world.free(...p));
+    if (!spot) return;
+    walkTo(...spot, () => {
+      if (others.has(id) && apart(o) < 1.9) patNow(id);
+    });
+  }
+  $('pat').onclick = () => patSomeone(someoneNear());
+  function tickPat() {
+    const id = inside && !player.glide ? someoneNear() : null;
+    $('pat').classList.toggle('near', !!id);
+    if (id && !patHint && apart(others.get(id)) < 4) {
+      patHint = true;
+      news(`토닥토닥을 누르면 ${others.get(id).n}님에게 다가가 토닥여 줘요`);
+    }
+  }
 
   // 조작
   const keys = {},
@@ -410,7 +482,9 @@
             x: 0,
             z: -4,
           }
-        : NPC[k];
+        : k === 'board'
+          ? BOARD
+          : NPC[k];
     walkTo(...p.at, () => {
       player.face = Math.atan2(p.x - player.x, p.z - player.z);
       openPanel(k);
@@ -422,16 +496,23 @@
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 48"><g stroke="#43302a" stroke-width="2" stroke-linejoin="round"><path d="M12 40l34-7 2 6-34 7zM48 40L14 33l-2 6 34 7z" fill="#8a5c3f"/><path d="M30 3c2 9 14 14 13 25-1 8-7 11-13 11s-13-4-13-12c0-6 4-8 5-13 3 2 4 4 4 6 4-4 5-10 4-17z" fill="#e8642c"/></g><path d="M31 18c1 6 7 8 6 14-1 4-4 5-7 5s-7-2-7-6 4-5 4-8c2 1 2 2 2 3 2-2 2-5 2-8z" fill="#ffc658"/></svg>'
     ).replace(/'/g, '%27') +
     "'";
+  const PAPER_ICON =
+    "'data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 48"><path d="M2 9q28 7 56 0" fill="none" stroke="#8a5c3f" stroke-width="2.4"/><g stroke="#43302a" stroke-width="2" stroke-linejoin="round"><path d="M8 13l15 1.500-1.500 22-15-1.500z" fill="#fff3cf"/><path d="M25 14.500h14v22H25z" fill="#ffd9d2"/><path d="M42 14.500l13-2 2 21-13 2z" fill="#d3e4f5"/></g><path d="M11 21l8 .8M10.700 26l6 .6M28 22h8M28 27h6M46 20.500l7-1M46.500 26l5-.7" stroke="#8a6a55" stroke-width="1.800"/></svg>'
+    ).replace(/'/g, '%27') +
+    "'";
   $('dock').innerHTML = [
     ['kiln', '태우기'],
     ['cat', '고양이'],
     ['owl', '부엉이'],
     ['moth', '나방'],
     ['turtle', '거북이'],
+    ['board', '마음줄'],
   ]
     .map(
       ([k, t]) =>
-        `<button data-k="${k}"><i style="background-image:url(${k === 'kiln' ? FLAME : 'art/' + k + '.png'});${k === 'kiln' ? 'background-size:contain;background-position:center' : k === 'turtle' ? 'background-size:contain;background-position:center' : ''}"></i>${t}</button>`
+        `<button data-k="${k}"><i style="background-image:url(${{ kiln: FLAME, board: PAPER_ICON }[k] || `art/${k}.webp`});${['kiln', 'turtle', 'board'].includes(k) ? 'background-size:contain;background-position:center' : ''}"></i>${t}</button>`
     )
     .join('');
   $('dock').onclick = e => {
@@ -455,10 +536,10 @@
   function openPanel(k) {
     sound();
     path = [];
-    const n = k === 'kiln' ? KILN : NPC[k];
+    const n = { kiln: KILN, board: BOARD }[k] || NPC[k];
     $('pName').textContent = n.name;
     $('pRole').textContent = n.role;
-    $('pArt').src = 'art/' + (k === 'kiln' ? 'sum' + player.c : k) + '.png';
+    $('pArt').src = k === 'board' ? 'art/board.svg' : `art/${k === 'kiln' ? 'sum' + player.c : k}.webp`;
     $('pSay').textContent = n.says.length ? pick(n.says) : '';
     for (const s of panel.querySelectorAll('[data-p]')) s.hidden = s.dataset.p !== k;
     ({
@@ -472,6 +553,10 @@
         drawWeek();
       },
       moth: drawShop,
+      board() {
+        $('noteMsg').textContent = NOTE_HINT;
+        loadNotes();
+      },
       turtle() {
         const n = [...others.values()].filter(o => o.sit).length;
         $('tea').textContent = n ? `지금 ${n}명이 불 곁에서 쉬고 있네.` : '';
@@ -513,7 +598,9 @@
   let run = 0;
   $('doBurn').onclick = () => ritual('burn');
   $('doShred').onclick = () => ritual('shred');
+  const shredderArt = new Image();
   function ritual(kind) {
+    if (kind === 'shred' && !shredderArt.src) shredderArt.src = 'art/shredder.webp';
     const t = $('worry').value.trim(),
       m = mood;
     $('worry').value = '';
@@ -761,7 +848,7 @@
       g.clearRect(0, 0, 400, 500);
       const k = clamp(t * 1.05, 0, 1),
         jig = calm ? 0 : Math.sin(now * 0.05) * 1.2 * (t < 1);
-      g.drawImage(images.shredder, 70 + jig, 150, 250, 266);
+      if (shredderArt.complete) g.drawImage(shredderArt, 70 + jig, 150, 250, 266);
       if (k < 1) {
         g.save();
         g.beginPath();
@@ -977,9 +1064,9 @@
             ? '타는 중'
             : `재 ${i.cost}개`;
         const open = !purple() && ashCount >= i.cost;
-        return `<li><img src="art/${i.id}.png" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${open ? 'go' : ''}" ${open ? '' : 'disabled'}>${label}</button></li>`;
+        return `<li><img src="art/${i.id}.webp" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${open ? 'go' : ''}" ${open ? '' : 'disabled'}>${label}</button></li>`;
       }
-      return `<li><img src="art/${i.id}.png" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${o == null && ashCount >= i.cost ? 'go' : ''}" ${o == null && ashCount < i.cost ? 'disabled' : ''}>${o == null ? `재 ${i.cost}개` : o ? '끄기' : '켜기'}</button></li>`;
+      return `<li><img src="art/${i.id}.webp" alt=""><div><b>${i.name}</b><small>${i.text}</small></div><button data-i="${i.id}" class="${o == null && ashCount >= i.cost ? 'go' : ''}" ${o == null && ashCount < i.cost ? 'disabled' : ''}>${o == null ? `재 ${i.cost}개` : o ? '끄기' : '켜기'}</button></li>`;
     }).join('');
   }
   $('shop').onclick = e => {
@@ -1023,6 +1110,200 @@
     wasPurple = now;
   }, 1000);
 
+  /* 서버에 묻고 답 듣기. 관리자로 들어와 있으면 그 증표를 함께 보낸다 */
+  let admin = null;
+  async function ask(path, body, method = body ? 'POST' : 'GET') {
+    const response = await fetch(SERVER.url + path, {
+      method,
+      headers: {
+        apikey: SERVER.key,
+        ...(body && { 'Content-Type': 'application/json' }),
+        ...(admin && { Authorization: 'Bearer ' + admin }),
+      },
+      body: body && JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) throw Error(data?.message || data?.error_code || data?.msg || String(response.status));
+    return data;
+  }
+
+  /* 마음줄 */
+  const NOTE_HINT = '여기 거는 글은 태우는 글과 달리 모두에게 보이고 남아 있어요. 이름이나 전화번호는 적지 마세요.';
+  const NOTE_TROUBLE = {
+    empty: '한 글자라도 적어 주세요.',
+    long: '80자까지만 걸 수 있어요.',
+    word: '거친 말이 들어 있어요. 조금만 다듬어서 걸어 주세요.',
+    link: '주소나 아이디는 걸 수 없어요.',
+    phone: '전화번호 같은 개인정보는 걸 수 없어요.',
+    slow: '방금 하나 거셨어요. 20초만 있다가 다시 걸어 주세요.',
+    many: '오늘은 충분히 거셨어요. 내일 또 걸어 주세요.',
+  };
+  const NOTE_PAGE = 48;
+  let notes = [],
+    noteKind = 0,
+    noteColor = Math.floor(Math.random() * 5),
+    myNotes = load('myNotes', []),
+    noteKey = load('noteKey', '');
+  if (!noteKey) {
+    noteKey = [...crypto.getRandomValues(new Uint8Array(20))].map(n => n.toString(16).padStart(2, '0')).join('');
+    save('noteKey', noteKey);
+  }
+  async function loadNotes(more = false) {
+    if (!SERVER.url) return;
+    const before = more && notes.length ? `&id=lt.${notes[notes.length - 1].id}` : '';
+    try {
+      const got = await ask(`/rest/v1/notes?select=id,created_at,name,kind,color,body&order=id.desc&limit=${NOTE_PAGE}${before}`);
+      notes = more ? notes.concat(got) : got;
+      $('moreNotes').hidden = got.length < NOTE_PAGE;
+      world?.hangNotes(notes);
+      drawNotes();
+    } catch {
+      if (panel.open) $('noteMsg').textContent = '마음줄에 닿지 못했어요. 잠시 뒤에 다시 열어 주세요.';
+    }
+  }
+  // 소식이 한꺼번에 와도 서버에는 띄엄띄엄 묻는다
+  let notesTimer = 0;
+  function refreshNotes() {
+    if (notesTimer) return;
+    notesTimer = setTimeout(() => {
+      notesTimer = 0;
+      if (notes.length <= NOTE_PAGE) loadNotes();
+    }, 1500 + Math.random() * 3000);
+  }
+  function drawNotes() {
+    const list = $('notes');
+    list.replaceChildren(
+      ...notes.map(note => {
+        const card = document.createElement('li');
+        card.dataset.color = note.color;
+        const words = document.createElement('p');
+        words.textContent = note.body;
+        const from = document.createElement('small');
+        const day = new Date(note.created_at);
+        from.textContent = `${note.kind ? '나에게' : '모두에게'} · ${goodName(note.name)} · ${day.getMonth() + 1}월 ${day.getDate()}일`;
+        card.append(words, from);
+        if (admin || myNotes.includes(note.id)) {
+          const button = document.createElement('button');
+          button.textContent = '내리기';
+          button.dataset.id = note.id;
+          card.append(button);
+        }
+        return card;
+      })
+    );
+    $('noNotes').hidden = notes.length > 0;
+  }
+  $('moreNotes').onclick = () => loadNotes(true);
+  $('notes').onclick = async e => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    // 실수로 내리지 않게 한 번 더 묻는다
+    if (!button.dataset.sure) {
+      button.dataset.sure = 1;
+      button.textContent = '정말 내릴까요?';
+      setTimeout(() => {
+        delete button.dataset.sure;
+        button.textContent = '내리기';
+      }, 4000);
+      return;
+    }
+    button.disabled = true;
+    const id = +button.dataset.id;
+    try {
+      const gone = await ask('/rest/v1/rpc/take_note_down', { p_id: id, p_key: noteKey });
+      if (!gone) throw Error();
+      notes = notes.filter(n => n.id !== id);
+      world.hangNotes(notes);
+      drawNotes();
+      $('noteMsg').textContent = '글을 내렸어요.';
+      room?.tell('board');
+    } catch {
+      button.disabled = false;
+      $('noteMsg').textContent = admin ? '내리지 못했어요. 관리자로 다시 들어와 주세요.' : '내리지 못했어요. 잠시 뒤에 다시 해 주세요.';
+    }
+  };
+  const drawChoices = () => {
+    for (const b of $('noteKind').children) b.setAttribute('aria-pressed', +b.dataset.kind === noteKind);
+    for (const b of $('noteColor').children) b.setAttribute('aria-pressed', +b.dataset.color === noteColor);
+    $('note').dataset.color = noteColor;
+  };
+  $('noteKind').onclick = e => {
+    const b = e.target.closest('button');
+    if (b) noteKind = +b.dataset.kind;
+    drawChoices();
+  };
+  $('noteColor').onclick = e => {
+    const b = e.target.closest('button');
+    if (b) noteColor = +b.dataset.color;
+    drawChoices();
+  };
+  drawChoices();
+  $('hang').onclick = async () => {
+    const body = $('note').value.trim();
+    if (!body) return ($('noteMsg').textContent = NOTE_TROUBLE.empty);
+    $('hang').disabled = true;
+    try {
+      const id = await ask('/rest/v1/rpc/hang_note', {
+        p_body: body,
+        p_name: player.nick,
+        p_kind: noteKind,
+        p_color: noteColor,
+        p_key: noteKey,
+      });
+      myNotes = [...myNotes, id].slice(-200);
+      save('myNotes', myNotes);
+      $('note').value = '';
+      $('noteMsg').textContent = '마음줄에 걸었어요. 내가 건 글은 언제든 내릴 수 있어요.';
+      bell(660, 0.05);
+      await loadNotes();
+      room?.tell('board');
+    } catch (error) {
+      $('noteMsg').textContent = NOTE_TROUBLE[error.message] || '걸지 못했어요. 잠시 뒤에 다시 해 주세요.';
+    }
+    $('hang').disabled = false;
+  };
+
+  /* 관리자. 주소 뒤에 ?admin 을 붙이면 마음줄 창 아래에 들어가는 칸이 보인다.
+     누가 관리자인지는 서버가 판단하므로, 이 화면을 연다고 권한이 생기지는 않는다 */
+  let extraShows = [];
+  async function loadShows() {
+    if (!SERVER.url) return;
+    try {
+      const got = await ask('/rest/v1/shows?select=id,start_at&order=id.desc&limit=1');
+      extraShows = got.map(s => ({ at: Date.parse(s.start_at), turn: s.id, extra: true }));
+    } catch {}
+  }
+  $('keeper').hidden = !new URLSearchParams(location.search).has('admin') || !SERVER.url;
+  $('keeperForm').onsubmit = async e => {
+    e.preventDefault();
+    const say = text => ($('keeperMsg').textContent = text);
+    say('확인하는 중이에요.');
+    try {
+      const got = await ask('/auth/v1/token?grant_type=password', { email: $('keeperMail').value.trim(), password: $('keeperPass').value });
+      admin = got.access_token;
+      if (!(await ask('/rest/v1/rpc/am_i_admin', {}))) throw Error('not');
+      $('keeperForm').hidden = true;
+      $('keeperTools').hidden = false;
+      say('관리자로 들어왔어요. 모든 글을 내릴 수 있어요. 한 시간이 지나면 다시 들어와야 해요.');
+      drawNotes();
+    } catch (error) {
+      admin = null;
+      say(error.message === 'not' ? '관리자로 등록되지 않은 계정이에요.' : '이메일이나 비밀번호가 맞지 않아요.');
+    }
+    $('keeperPass').value = '';
+  };
+  $('openShow').onclick = async () => {
+    try {
+      await ask('/rest/v1/rpc/open_show', {});
+      await loadShows();
+      room?.tell('show');
+      $('keeperMsg').textContent = '15초 뒤에 모두의 하늘에서 불꽃놀이가 시작돼요.';
+      setTimeout(closePanel, 1500);
+    } catch (error) {
+      $('keeperMsg').textContent = error.message === 'busy' ? '지금 불꽃놀이가 한창이에요.' : '열지 못했어요. 관리자로 다시 들어와 주세요.';
+    }
+  };
+
   /* 거북이 */
   function sitDown(timed) {
     closePanel();
@@ -1043,7 +1324,8 @@
         breath: 0,
         over: false,
       };
-      for (const i of ['dock', 'act', 'pat', 'help']) $(i).hidden = true;
+      for (const i of ['dock', 'act', 'help']) $(i).hidden = true;
+      $('pat').hidden = timed;
       $('rest').hidden = false;
       $('ring').hidden = !timed;
       $('roast').hidden = timed;
@@ -1194,7 +1476,7 @@
   const wear = i => {
     player.c = i;
     hero?.color(i);
-    $('mine').src = `art/sum${i}.png`;
+    $('mine').src = `art/sum${i}.webp`;
     for (const k of $('scarves').querySelectorAll('button'))
       k.setAttribute('aria-pressed', +k.dataset.c === i);
   };
@@ -1208,6 +1490,7 @@
   $('times').textContent = `매일 ${FIREWORKS.times.map(t => t.replace(':00', '시').replace('24시', '자정')).join(', ')}에 불꽃놀이가 열려요.`;
   function enter() {
     player.nick = $('nick').value.trim();
+    if (BAD_NAME.test(player.nick)) player.nick = '';
     save('nick', player.nick);
     save('scarf', player.c);
     inside = true;
@@ -1217,6 +1500,8 @@
     $('help').hidden = $('pat').hidden = $('dock').hidden = false;
     document.activeElement?.blur();
     connect();
+    loadNotes();
+    loadShows();
   }
   $('enter').onsubmit = e => {
     e.preventDefault();
@@ -1241,11 +1526,12 @@
         const turn = Math.round((day + KST) / DAY) * FIREWORKS.times.length + i;
         starts.push({ at: day + (hour * 60 + minute) * 60e3, turn });
       });
+    starts.push(...extraShows);
     const show = starts.find(({ at }) => now >= at - 60e3 && now < at + world.showLength * 1000);
     if (!show) return null;
     const start = show.at;
     const t = (now - start) / 1000;
-    const say = t < 0 ? '1분 뒤에 불꽃놀이가 시작돼요' : t < 5 ? '밤이 깊어졌어요. 하늘을 올려다보세요' : '';
+    const say = t < 0 ? (show.extra ? '곧 불꽃놀이가 시작돼요' : '1분 뒤에 불꽃놀이가 시작돼요') : t < 5 ? '밤이 깊어졌어요. 하늘을 올려다보세요' : '';
     if (say && showSaid !== start + say) {
       showSaid = start + say;
       if (!demoShow || t >= 0) news(say);
@@ -1266,6 +1552,13 @@
       z: -4,
       r: 4.6,
       t: '종이 태우기',
+    },
+    {
+      k: 'board',
+      x: BOARD.at[0],
+      z: BOARD.at[1],
+      r: 2.6,
+      t: '마음줄 보기',
     },
     {
       k: 'cat',
@@ -1439,6 +1732,7 @@
     if (near && a.textContent !== near.t) a.textContent = near.t;
     tickRest(now);
     tickRoast(dt);
+    tickPat();
     tickSound();
     world.tick(dt, s, {
       x: player.x,
@@ -1460,6 +1754,7 @@
   ready.then(
     () => {
       $('start').disabled = false;
+      $('load').hidden = true;
       $('start').textContent = '마을로 들어가기';
       requestAnimationFrame(t => {
         last = t;

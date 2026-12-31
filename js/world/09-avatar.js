@@ -53,6 +53,21 @@ const MARSH_WHITE = toColor('#fff6e8'),
   MARSH_GOLD = toColor('#f3d9ae'),
   MARSH_BROWN = toColor('#b9793f');
 
+let heartTexture = null;
+const heartMap = () =>
+  (heartTexture ??= canvasTexture(
+    canvas(96, 96, g => {
+      g.fillStyle = '#ff8fa8';
+      g.beginPath();
+      g.moveTo(48, 84);
+      g.bezierCurveTo(8, 56, 6, 20, 28, 16);
+      g.bezierCurveTo(40, 14, 47, 24, 48, 32);
+      g.bezierCurveTo(49, 24, 56, 14, 68, 16);
+      g.bezierCurveTo(90, 20, 88, 56, 48, 84);
+      g.fill();
+    })
+  ));
+
 function avatar(c, name, self) {
   const o = new T.Group();
   world3d.add(o);
@@ -488,7 +503,73 @@ function avatar(c, name, self) {
     }
     return hot ? 1.3 : happy > 0.4 ? 0.14 : 1;
   }
+  /* 토닥토닥. 해 주는 쪽은 상대 쪽 손을 뻗고, 받는 쪽은 눈을 감고 하트가 떠오른다 */
+  const PAT_TIME = 2.6;
+  let patT = -1,
+    patWho = null,
+    gotT = -1,
+    hearts = null;
+  const patSpot = new T.Vector3();
+  function patPose(dt) {
+    patT += dt;
+    const weight = smoothStep(0, 0.35, patT) * (1 - smoothStep(PAT_TIME - 0.4, PAT_TIME, patT));
+    patWho.o.getWorldPosition(patSpot);
+    patSpot.y += patWho.sitting ? 0.95 : 1.25;
+    chest.updateWorldMatrix(true, false);
+    chest.worldToLocal(patSpot);
+    // 상대가 있는 쪽 손. 마시멜로를 들고 있으면 빈손으로
+    const right = patSpot.x > 0.05 && !snackOn;
+    patSpot.y += 0.1 * Math.abs(Math.sin(patT * 8.5)) - 0.03;
+    reachHand(arms[right ? 1 : 0], patSpot, weight);
+    if (right) tongs.visible = weight < 0.2;
+    if (!calm) body.rotation.z -= Math.sign(patSpot.x) * Math.min(1, Math.abs(patSpot.x)) * 0.12 * weight;
+    if (patT > PAT_TIME) {
+      patT = -1;
+      patWho = null;
+      if (!snackOn) tongs.visible = true;
+    }
+  }
+  function pattedPose(dt) {
+    gotT += dt;
+    hearts ??= [0, 1, 2, 3].map(() => {
+      const m = new T.Sprite(new T.SpriteMaterial({ map: heartMap(), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      m.renderOrder = 4;
+      o.add(m);
+      return m;
+    });
+    const weight = smoothStep(0.2, 0.5, gotT) * (1 - smoothStep(2.6, 3.1, gotT));
+    if (!calm) {
+      const push = Math.abs(Math.sin(Math.min(gotT, PAT_TIME) * 8.5)) * weight;
+      head.scale.set(1 + 0.03 * push, 1 - 0.05 * push, 1 + 0.03 * push);
+      head.rotation.z += Math.sin(gotT * 4) * 0.07 * weight;
+    }
+    hearts.forEach((m, i) => {
+      const k = clamp((gotT - 0.4 - i * 0.45) / 1.6, 0, 1);
+      m.position.set((i % 2 ? 0.34 : -0.34) + Math.sin(k * 5 + i) * 0.1, (sitK > 0.5 ? 1.35 : 1.75) + k * 0.75, 0.1);
+      m.scale.setScalar(0.2 + 0.12 * Math.sin(k * PI));
+      m.material.opacity = Math.sin(k * PI);
+    });
+    if (gotT > 3.6) {
+      gotT = -1;
+      head.scale.set(1, 1, 1);
+    }
+    return 1 - 0.85 * weight;
+  }
+
   const api = {
+    // 다른 아바타를 토닥인다
+    pat(other) {
+      patT = 0;
+      patWho = other;
+      api.say('토닥토닥', false);
+      bub.position.y = 2.8;
+    },
+    patted() {
+      gotT = 0;
+    },
+    get sitting() {
+      return sitK > 0.5;
+    },
     o,
     label,
     color(i) {
@@ -634,6 +715,8 @@ function avatar(c, name, self) {
           steamPuffs.forEach(m => (m.material.opacity = 0));
         }
       }
+      if (patT >= 0) patPose(dt);
+      if (gotT >= 0) eyeOpen *= pattedPose(dt);
       eyes.forEach(e => (e.scale.y = eyeOpen));
       if (bub && (bt -= dt) < 0) {
         scrap(bub);

@@ -77,14 +77,13 @@ function tick(dt, s, st) {
     m.material.opacity = u.k * Math.min(1, t * 6) * (1 - t);
     m.material.rotation = u.r + t;
   });
-  for (const m of wisps) {
-    const u = m.userData;
-    u.t = (u.t + dt * 0.15) % 1;
-    m.visible = st.incense;
-    m.position.set(11.6 + Math.sin(u.t * 7 + s) * u.t * 0.35, 1.25 + u.t * 2.6, -14.3);
-    m.scale.setScalar(0.2 + u.t * 0.8);
-    m.material.opacity = 0.5 * Math.sin(u.t * PI);
-  }
+  if (!calm) World.stirPapers(s);
+  incenseSmoke.visible = st.incense;
+  if (st.incense)
+    for (const thread of incenseThreads) {
+      thread.material.uniforms.time.value = calm ? 0 : s;
+      thread.rotation.y = Math.atan2(cam.position.x - ALTAR.x, cam.position.z - ALTAR.z) - ALTAR.ry;
+    }
   if (!calm) {
     const p = flies.geometry.attributes.position;
     for (let i = 0; i < p.count; i++)

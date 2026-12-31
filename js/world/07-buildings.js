@@ -1273,48 +1273,122 @@ place(19.8, -14.6, -0.82, 4.4, 2.2, 4.4, () => {
     lantern(x, 2.18, 1.75, 0.72, c);
   signAt('만물상', 2.4, 0, 3.3, 2.2);
 });
-placeAt(11.6, 0, -14.6, -0.5, () => {
-  addBox('stone', 2.2, 0.9, 1.2, 0, 0.45, 0, {
-    c: '#c4baac',
-  });
-  addRoundBox('plaster', 2.3, 0.1, 1.3, 0, 0.93, 0, {
-    c: '#b8afa3',
-    r: 0.03,
-  });
-  for (const x of [-0.9, 0.9])
-    addCylinder('wood', 0.08, 0.09, 1.9, x, 1.85, -0.3, {
-      c: PILLAR_COLOR,
-    });
-  placeAt(0, 2.75, 0, 0, () => gable(1.7, 1.1, 0.85, 0.25));
-  for (const x of [-0.7, 0.7]) {
-    addCylinder('plaster', 0.06, 0.07, 0.28, x, 1.12, 0.3, {
-      c: '#fff1d6',
-    });
-    addSphere('glow', 0.045, x, 1.33, 0.3, {
-      c: '#ffc678',
-      k: 3,
-      s: [1, 1.8, 1],
-    });
-    lamp(x, 1.4, 0.35, '#ffae5c', 0.5, 1, 0.5);
+// 향 피우는 제단. 향 연기는 10-effects.js가 같은 자리에 그린다
+const ALTAR = { x: 11.6, z: -14.6, ry: -0.5, burner: [0, 1.02, 0.2] };
+placeAt(ALTAR.x, 0, ALTAR.z, ALTAR.ry, () => {
+  const STONE = '#b9b0a4';
+  const BRASS = '#c79a4e';
+  // 두 단 받침과 상석, 그 사이를 받치는 북 모양 돌
+  addRoundBox('plaster', 2.7, 0.14, 1.6, 0, 0.07, 0, { c: '#9c948a', r: 0.035 });
+  addRoundBox('plaster', 2.4, 0.12, 1.32, 0, 0.19, 0, { c: '#aaa197', r: 0.035 });
+  addRoundBox('plaster', 1.7, 0.56, 0.72, 0, 0.53, 0, { c: '#8f877e', r: 0.04 });
+  for (const x of [-0.98, 0, 0.98])
+    for (const z of [-0.42, 0.42])
+      addLathe(
+        'plaster',
+        [[0, 0], [0.13, 0], [0.17, 0.05], [0.2, 0.17], [0.205, 0.28], [0.2, 0.39], [0.17, 0.51], [0.13, 0.56], [0, 0.56]],
+        x,
+        0.25,
+        z,
+        { c: STONE, g: 20 }
+      );
+  addRoundBox('plaster', 2.5, 0.17, 1.42, 0, 0.895, 0, { c: '#c4bbaf', r: 0.045 });
+
+  for (const x of [-1.02, 1.02]) {
+    addCylinder('wood', 0.07, 0.08, 1.8, x, 1.88, -0.45, { c: PILLAR_COLOR, g: 18 });
+    addCylinder('plaster', 0.13, 0.15, 0.08, x, 1.02, -0.45, { c: '#a8a097', g: 18 });
   }
+  addRoundBox('wood', 2.4, 0.12, 0.12, 0, 2.7, -0.45, { c: BEAM_COLOR, r: 0.02 });
+  placeAt(0, 2.75, -0.25, 0, () => gable(1.9, 1.2, 0.85, 0.25));
+
+  // 모시 깔개
+  addRoundBox('cloth', 1.75, 0.012, 0.62, 0, 0.986, 0.2, { c: '#e9dcc2', r: 0.005 });
+
+  // 향로. 안쪽 벽까지 이어서 빚어야 옆에서 봐도 그릇으로 보인다
+  const [bx, by, bz] = ALTAR.burner;
   addLathe(
     'metal',
     [
-      [0, 0],
-      [0.1, 0],
-      [0.17, 0.08],
-      [0.16, 0.17],
-      [0.18, 0.19],
+      [0, 0.03], [0.09, 0.03], [0.15, 0.06], [0.185, 0.12], [0.18, 0.18], [0.145, 0.225], [0.14, 0.25],
+      [0.17, 0.27], [0.172, 0.285], [0.155, 0.288], [0.125, 0.255], [0.12, 0.235], [0, 0.235],
     ],
-    0,
-    0.98,
-    0.3,
-    {
-      c: '#a8854a',
-    }
+    bx,
+    by,
+    bz,
+    { c: BRASS, g: 36 }
   );
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * PI * 2 + PI / 2;
+    addCylinder('metal', 0.028, 0.016, 0.085, bx + Math.cos(a) * 0.115, by + 0.03, bz + Math.sin(a) * 0.115, { c: BRASS, g: 12 });
+  }
+  for (const q of [-1, 1])
+    addShape('metal', new T.TorusGeometry(0.045, 0.012, 10, 20), bx + q * 0.17, by + 0.29, bz, { c: BRASS });
+  // 재와 향 세 자루
+  addShape('dirt', new T.SphereGeometry(0.128, 24, 10, 0, PI * 2, 0, PI / 2), bx, by + 0.232, bz, { s: [1, 0.2, 1], c: '#cfc8c0' });
+  for (const [dx, dz, lean] of INCENSE)
+    addCylinder('plain', 0.0055, 0.0055, 0.34, bx + dx - Math.sin(lean) * 0.17, by + 0.25 + 0.17, bz + dz, { rz: lean, c: '#8a4a34', g: 8 });
+
+  // 촛대와 초
+  for (const x of [-0.66, 0.66]) {
+    addLathe(
+      'metal',
+      [
+        [0, 0], [0.105, 0], [0.11, 0.015], [0.05, 0.04], [0.022, 0.07], [0.03, 0.1], [0.018, 0.13], [0.02, 0.2],
+        [0.075, 0.225], [0.085, 0.245], [0.075, 0.245], [0.03, 0.232], [0, 0.232],
+      ],
+      x,
+      0.99,
+      0.22,
+      { c: BRASS, g: 28 }
+    );
+    addLathe(
+      'plaster',
+      [[0, 0], [0.036, 0], [0.034, 0.2], [0.038, 0.212], [0.03, 0.222], [0.012, 0.214], [0, 0.212]],
+      x,
+      1.222,
+      0.22,
+      { c: '#fff3dc', g: 20 }
+    );
+    addCylinder('plain', 0.004, 0.004, 0.03, x, 1.445, 0.22, { c: '#2a1c18', g: 6 });
+    // 물방울 모양 촛불
+    addLathe('glow', [[0, 0], [0.012, 0.008], [0.018, 0.026], [0.014, 0.052], [0.006, 0.078], [0, 0.095]], x, 1.448, 0.22, {
+      c: '#ffc069',
+      k: 2.6,
+      g: 14,
+    });
+    lamp(x, 1.5, 0.3, '#ffae5c', 0.5, 1, 0.5);
+  }
+
+  // 굽 달린 제기에 감 네 알
+  const dish = (x, z) =>
+    addLathe(
+      'wood',
+      [
+        [0, 0], [0.085, 0], [0.09, 0.012], [0.035, 0.035], [0.03, 0.09], [0.06, 0.11], [0.15, 0.13], [0.155, 0.145],
+        [0.14, 0.145], [0.05, 0.128], [0, 0.126],
+      ],
+      x,
+      0.99,
+      z,
+      { c: '#6e3324', g: 30 }
+    );
+  dish(-0.36, 0.2);
+  for (const [dx, dy, dz] of [[-0.055, 0.18, -0.04], [0.06, 0.18, -0.035], [0, 0.18, 0.062], [0, 0.262, -0.004]]) {
+    addSphere('plain', 0.056, -0.36 + dx, 0.99 + dy, 0.2 + dz, { c: '#e2762c', g: 18, s: [1, 0.8, 1] });
+    addCylinder('plain', 0.022, 0.026, 0.008, -0.36 + dx, 0.99 + dy + 0.044, 0.2 + dz, { c: '#6f7a3c', g: 6 });
+  }
+  // 정화수 한 그릇
+  addLathe(
+    'plaster',
+    [[0, 0], [0.05, 0], [0.052, 0.018], [0.095, 0.05], [0.115, 0.1], [0.118, 0.112], [0.108, 0.112], [0.1, 0.09], [0, 0.088]],
+    0.36,
+    0.99,
+    0.2,
+    { c: '#f4f1ea', g: 32 }
+  );
+  addShape('plain', new T.CircleGeometry(0.1, 28), 0.36, 1.084, 0.2, { rx: -PI / 2, c: '#7f93b4' });
 });
-blockBox(11.6, -14.6, 1.2, 0.7, -0.5);
+blockBox(ALTAR.x, ALTAR.z, 1.35, 0.8, ALTAR.ry);
 /* 우체국: 고양이 */
 place(21.6, 8.6, -1.45, 4.1, 3.2, 5.8, () => {
   hanok(6.2, 4);
@@ -1745,546 +1819,3 @@ placeAt(0, 0, 26.6, PI, () => {
   signAt('감정소각장', 3.2, 0, 3.3, 0.34);
 });
 tall.push([0, 26.6, 3.5, 6]);
-
-// 뒤뜰: 당산나무, 옛 가마, 장독대
-placeAt(0, 0, -20, 0, () => {
-  const lump = (g, r) => {
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i),
-        y = p.getY(i),
-        z = p.getZ(i),
-        a = Math.atan2(z, x),
-        k = 1 + 0.1 * Math.sin(a * 5 + y) + 0.06 * Math.sin(a * 9 - y * 2);
-      p.setX(i, x * k);
-      p.setZ(i, z * k);
-    }
-    g.computeVertexNormals();
-    return g;
-  };
-  const limb = (pts, a, b) => {
-    const c = curve(pts),
-      g = new T.TubeGeometry(c, 14, 1, 14),
-      p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const j = Math.floor(i / 15),
-        t = j / 14,
-        q = c.getPointAt(t),
-        r = mixValue(a, b, t) * (1 + 0.1 * Math.sin((i % 15) * 1.8 + t * 5));
-      p.setXYZ(i, q.x + (p.getX(i) - q.x) * r, q.y + (p.getY(i) - q.y) * r, q.z + (p.getZ(i) - q.z) * r);
-    }
-    g.computeVertexNormals();
-    addShape('bark', g, 0, 0, 0, {
-      c: '#7a5f4e',
-      grain: 'y',
-    });
-  };
-  limb(
-    [
-      [0, -0.3, 0],
-      [0.25, 1.6, 0.1],
-      [-0.2, 3.4, 0],
-      [0.2, 5.4, 0],
-    ],
-    0.98,
-    0.55
-  );
-  const tips = [
-    [3.2, 6.4, 0.6],
-    [-3.4, 6, 0.4],
-    [0.7, 7.4, -1.8],
-    [-0.8, 6.6, 2.2],
-    [1.9, 7.2, 1.6],
-    [-2, 7.3, -1.2],
-  ];
-  for (const [x, y, z] of tips)
-    limb(
-      [
-        [0, 3.4, 0],
-        [x * 0.45, y * 0.72, z * 0.45],
-        [x, y, z],
-      ],
-      0.42,
-      0.12
-    );
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * PI * 2 + rand(0.2);
-    limb(
-      [
-        [Math.cos(a) * 0.3, 0.9, Math.sin(a) * 0.3],
-        [Math.cos(a) * 1, 0.25, Math.sin(a) * 1],
-        [Math.cos(a) * 2.1, -0.1, Math.sin(a) * 2.1],
-      ],
-      0.34,
-      0.08
-    );
-  }
-  for (const t of [
-    ...tips,
-    [0, 8.4, 0],
-    [2.6, 7.8, -1],
-    [-2.8, 7.6, 1.6],
-    [1, 6.2, 3],
-    [-1, 6.4, -3],
-    [4.2, 6.2, -1],
-    [-4.4, 6.3, -0.6],
-  ])
-    foliage(
-      [t[0], t[1] + 0.4, t[2]],
-      [1.75, 1.15, 1.75],
-      84,
-      1.15,
-      pick(['#d9793f', '#c9592f', '#e29a4a', '#d88a3a', '#e0b05a'])
-    );
-  addShape('cloth', new T.TorusGeometry(0.98, 0.085, 8, 40), 0.1, 1.9, 0.06, {
-    rx: PI / 2,
-    c: '#e2d0a8',
-  });
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * PI * 2;
-    addBox('cloth', 0.16, rand(0.95, 0.6), 0.02, 0.1 + Math.cos(a) * 1.05, 1.48, 0.06 + Math.sin(a) * 1.05, {
-      ry: PI / 2 - a,
-      rx: 0.05,
-      c: pick(['#c24a3a', '#3f6f9c', '#efe2c8', '#d0a03f', '#5f8a55']),
-    });
-  }
-  for (let i = 0; i < 120; i++) {
-    const a = rand(6.3),
-      r = Math.sqrt(rand()) * 6;
-    addShape('leaf', new T.PlaneGeometry(0.3, 0.3), Math.cos(a) * r, 0.05, Math.sin(a) * r, {
-      rx: -PI / 2 + rand(0.3, -0.3),
-      rz: rand(6),
-      uv: 1,
-      ns: 1,
-      c: pick(['#c9592f', '#e29a4a', '#d9793f']),
-    });
-  }
-});
-block(0, -20, 1.5);
-tall.push([0, -20, 1.2, 5]);
-placeAt(
-  7.4,
-  0,
-  -18.5,
-  -0.35,
-  () => {
-    for (let r = 0; r < 4; r++)
-      for (let i = 0; i < 24 - r; i++) {
-        const a = ((i + r * 0.5) / (24 - r)) * PI * 2,
-          q = 2.75 - r * 0.12;
-        if (Math.abs(Math.atan2(Math.cos(a), Math.sin(a))) < 0.36) continue;
-        rock(
-          Math.cos(a) * q,
-          0.2 + r * 0.34,
-          Math.sin(a) * q,
-          rand(0.42, 0.32),
-          pick(['#a39c95', '#8e8781', '#b5aaa0'])
-        );
-      }
-    {
-      const g = new T.LatheGeometry(
-          [
-            [2.62, 0],
-            [2.6, 0.9],
-            [2.5, 1.8],
-            [2.2, 2.8],
-            [1.7, 3.6],
-            [1.2, 4.1],
-            [1.05, 4.35],
-            [1.12, 4.6],
-            [0.95, 4.66],
-            [0.85, 4.4],
-          ].map(p => new T.Vector2(...p)),
-          48
-        ),
-        p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i),
-          y = p.getY(i),
-          z = p.getZ(i),
-          k = 0.97 + 0.07 * valueNoise(x * 1.1 + 40, y * 1.2 + z * 1.1 + 40, 256);
-        p.setX(i, x * k);
-        p.setZ(i, z * k);
-      }
-      g.computeVertexNormals();
-      addShape('plaster', g, 0, 0, 0, {
-        c: '#c08a62',
-      });
-    }
-    const sh = new T.Shape();
-    sh.moveTo(-0.95, 0);
-    sh.lineTo(-0.95, 0.8);
-    sh.absarc(0, 0.8, 0.95, PI, 0, true);
-    sh.lineTo(0.95, 0);
-    addShape('glow', new T.ShapeGeometry(sh), 0, 0.3, 2.68, {
-      c: '#ff7a2a',
-      k: 0.9,
-      ember: 1,
-    });
-    for (let i = 0; i < 13; i++) {
-      const a = (PI * i) / 12;
-      rock(Math.cos(a) * 1.12, 1.1 + Math.sin(a) * 1.12, 2.66, 0.25, pick(['#8e8781', '#a39c95']));
-    }
-    for (const q of [-1, 1]) for (let i = 0; i < 3; i++) rock(q * 1.14, 0.3 + i * 0.3, 2.66, 0.25, '#8e8781');
-    for (let i = 0; i < 4; i++)
-      addCylinder('wood', 0.1, 0.12, 1.3, (i - 1.5) * 0.3, 0.5 + (i % 2) * 0.13, 2.75, {
-        rz: PI / 2 - 0.35 + i * 0.22,
-        c: '#3a2620',
-      });
-    lamp(0, 1, 3.6, '#ff8436', 2, 2.2, 1.5);
-    smoke(0, 4.6, 0, 1.7, '#b8aebf', 0.25);
-  },
-  0,
-  0,
-  0.75
-);
-block(7.4, -18.5, 2.3);
-tall.push([7.4, -18.5, 1.9, 3.7]);
-addBox('stone', 6.6, 0.3, 4, -8.3, 0.1, -22.5, {
-  c: '#c4baac',
-});
-for (let r = 0; r < 3; r++)
-  for (let i = 0; i < 5; i++)
-    placeAt(0, 0.24, 0, 0, () =>
-      jar(
-        -10.5 + i * 1.12 + rand(0.12, -0.12),
-        -23.6 + r * 1.1,
-        1.42 - r * 0.25 + rand(0.1, -0.1),
-        pick(['#6b3f2c', '#5a3426', '#7a4a34', '#4f3028'])
-      )
-    );
-blockBox(-8.3, -22.5, 3.4, 2.1, 0);
-
-// 나무와 풀
-function pine(x, z, s, k = 1) {
-  placeAt(
-    x,
-    0,
-    z,
-    rand(6),
-    () => {
-      const b = rand(0.7, -0.7),
-        seg = [
-          [0, -0.2, 0],
-          [b * 0.8, 1.3, 0.1],
-          [-b * 0.5, 2.7, 0],
-          [b, 4.1, 0],
-        ],
-        tr = (pts, a, c2) => {
-          const c = curve(pts),
-            g = new T.TubeGeometry(c, 9, 1, 9),
-            p = g.attributes.position;
-          for (let i = 0; i < p.count; i++) {
-            const t = Math.floor(i / 10) / 9,
-              q = c.getPointAt(t),
-              r = mixValue(a, c2, t);
-            p.setXYZ(
-              i,
-              q.x + (p.getX(i) - q.x) * r,
-              q.y + (p.getY(i) - q.y) * r,
-              q.z + (p.getZ(i) - q.z) * r
-            );
-          }
-          g.computeVertexNormals();
-          addShape('bark', g, 0, 0, 0, {
-            c: '#8a6654',
-            grain: 'y',
-          });
-        };
-      tr(seg, 0.26, 0.1);
-      for (const [px, py, pz, r] of [
-        [b, 4.35, 0, 1.25],
-        [-1.25, 3.05, 0.4, 1.05],
-        [1.35, 2.65, -0.3, 1],
-        [0.1, 3.5, -1.15, 0.95],
-        [-0.3, 3.75, 1, 0.85],
-      ]) {
-        tr(
-          [
-            [mixValue(0, b, 0.4) * 0.4, py - 0.75, 0],
-            [px * 0.6, py - 0.3, pz * 0.6],
-            [px, py, pz],
-          ],
-          0.1,
-          0.04
-        );
-        const c = pick(['#86aa66', '#97b86c', '#78a068']);
-        foliage([px, py + 0.1, pz], [r, r * 0.34, r], Math.round(42 * k), 0.62, c, {
-          mat: 'needle',
-          in: 0.2,
-        });
-      }
-    },
-    0,
-    0,
-    s
-  );
-}
-
-function bush(x, z, s, flower) {
-  const c = pick(['#86a85c', '#98b862', '#7a9f60']);
-  for (let k = 0; k < 3; k++)
-    foliage(
-      [x + rand(0.35, -0.35) * s, 0.36 * s, z + rand(0.35, -0.35) * s],
-      [0.55 * s, 0.42 * s, 0.55 * s],
-      26,
-      0.4,
-      c
-    );
-  if (flower)
-    for (let k = 0; k < 14; k++) {
-      const a = rand(6.3),
-        r = rand(0.75) * s;
-      addSphere(
-        'cloth',
-        0.05,
-        x + Math.cos(a) * r,
-        (0.45 + 0.36 * (1 - r / s)) * s + 0.1,
-        z + Math.sin(a) * r,
-        {
-          c: flower,
-          g: 7,
-          g2: 5,
-          s: [1, 0.7, 1],
-        }
-      );
-    }
-}
-
-function bamboo(x, z) {
-  for (let i = 0; i < 13; i++) {
-    const X = x + rand(1.7, -1.7),
-      Z = z + rand(1.1, -1.1),
-      h = rand(6.6, 4.4),
-      t = rand(0.07, -0.07);
-    addCylinder('paint', 0.045, 0.065, h, X, h / 2, Z, {
-      rz: t,
-      c: pick(['#8aa65a', '#76954f', '#9ab062']),
-      g: 9,
-    });
-    for (let k = 1; k < h / 0.55; k++)
-      addShape('plain', new T.TorusGeometry(0.055, 0.009, 5, 12), X - t * (k * 0.55 - h / 2), k * 0.55, Z, {
-        rx: PI / 2,
-        c: '#5f7a40',
-      });
-    foliage([X - t * h * 0.4, h * 0.84, Z], [0.6, h * 0.2, 0.6], 18, 0.55, pick(['#7a9a52', '#688a4c']));
-  }
-}
-
-const avoid = (x, z, pd = 2.5, nd = 3) =>
-  !solids.some(o => hitBox(o, x, z, 1.5)) &&
-  distanceToPath(x, z) > pd &&
-  Math.hypot(x, z + 4) > 13.5 &&
-  !NPC_LIST.some(n => Math.hypot(n.x - x, n.z - z) < nd) &&
-  Math.hypot(CAMP_FIRE[0] - x, CAMP_FIRE[1] - z) > 5;
-let guard = 0,
-  planted = 0;
-while (planted < 15 && guard++ < 900) {
-  const x = rand(28, -28),
-    z = rand(24, -24);
-  if (!avoid(x, z, 4.6, 7.5) || (Math.abs(x) < 9 && z > 0)) continue;
-  pine(x, z, rand(1.25, 0.9));
-  block(x, z, 0.55);
-  tall.push([x, z, 1.2, 5]);
-  planted++;
-}
-
-for (let i = 0; i < 34; i++) {
-  const a = (i / 34) * PI * 2 + rand(0.08, -0.08),
-    k = islandRadius(a) - rand(3.6, 2.2),
-    x = Math.cos(a) * k,
-    z = Math.sin(a) * k;
-  if (Math.abs(x) < WALL_X + 0.9 && Math.abs(z) < WALL_Z + 0.9) continue;
-  pine(x, z, rand(1.6, 1), 0.6);
-}
-
-bamboo(27.4, -23);
-bamboo(23.5, -24);
-bamboo(-27.6, -4);
-bamboo(-28, 0);
-block(27.4, -23, 1.7);
-block(23.5, -24, 1.7);
-block(-27.8, -2, 2);
-guard = planted = 0;
-while (planted < 30 && guard++ < 900) {
-  const x = rand(28, -28),
-    z = rand(24.4, -24.4);
-  if (!avoid(x, z)) continue;
-  const s = rand(1.15, 0.75);
-  bush(x, z, s, pick([null, '#f0c84f', '#ef9db4', '#fff0d8', '#b79ae0']));
-  block(x, z, 0.55 * s);
-  planted++;
-}
-
-guard = planted = 0;
-while (planted < 1500 * (coarse ? 0.55 : 1) && guard++ < 20000) {
-  const x = rand(34, -34),
-    z = rand(31, -31);
-  if (
-    Math.hypot(x, z) > islandRadius(Math.atan2(z, x)) - 0.8 ||
-    dirtAmount(x, z) > 0.5 ||
-    Math.hypot(x - POND[0], z - POND[1]) < 7.6
-  )
-    continue;
-  grass(x, z, rand(0.62, 0.3), pick(['#b4c878', '#cfc97c', '#9fbb6c', '#c0ca72']));
-  planted++;
-}
-
-guard = 0;
-for (let i = 0; i < 260 && guard++ < 4000; i++) {
-  const x = rand(29, -29),
-    z = rand(25, -25),
-    k = dirtAmount(x, z);
-  if (k < 0.15 || Math.hypot(x, z - FIRE_Z) < 2.2) continue;
-  rock(x, 0, z, rand(0.1, 0.03), pick(GREY), {
-    ns: 1,
-  });
-}
-
-for (let i = 0; i < 110; i++) {
-  const x = rand(28, -28),
-    z = rand(24, -24);
-  if (
-    dirtAmount(x, z) > 0.3 ||
-    Math.hypot(x - POND[0], z - POND[1]) < 7.8 ||
-    solids.some(o => hitBox(o, x, z, 0.2))
-  )
-    continue;
-  const c = pick(['#fff3da', '#f3cf6a', '#e9a8bd', '#c3aee6']);
-  for (let k = 0; k < 4; k++) {
-    const X = x + rand(0.3, -0.3),
-      Z = z + rand(0.3, -0.3),
-      h = rand(0.32, 0.18);
-    addCylinder('plain', 0.008, 0.008, h, X, h / 2, Z, {
-      c: '#6f8f4c',
-      g: 4,
-      ns: 1,
-    });
-    addSphere('cloth', 0.035, X, h, Z, {
-      c,
-      g: 7,
-      g2: 5,
-      s: [1, 0.6, 1],
-      ns: 1,
-    });
-  }
-}
-
-const town = finish();
-town.traverse(o => {
-  if (o.matrixAutoUpdate && !smokes.includes(o)) {
-    o.updateMatrix();
-    o.matrixAutoUpdate = false;
-  }
-});
-
-// 하늘
-paintSky();
-world3d.environmentIntensity = 0.8;
-
-const skyAt = (a, h, r = 168) => {
-  const q = Math.sqrt(1 - h * h);
-  return [Math.cos(a) * q * r, h * r, Math.sin(a) * q * r];
-};
-
-cloud(
-  Array.from(
-    {
-      length: 520,
-    },
-    () => skyAt(rand(PI * 2), rand(0.98, 0.14))
-  ),
-  1.1,
-  '#fff1da',
-  {
-    fog: false,
-    opacity: 0.8,
-  }
-);
-cloud(
-  Array.from(
-    {
-      length: 46,
-    },
-    () => skyAt(rand(PI * 2), rand(0.9, 0.2))
-  ),
-  2.8,
-  '#ffe6c0',
-  {
-    fog: false,
-  }
-);
-const moon = new T.Sprite(
-  new T.SpriteMaterial({
-    fog: false,
-    depthWrite: false,
-    transparent: true,
-    color: new T.Color(1.6, 1.5, 1.3),
-    map: canvasTexture(
-      canvas(256, 256, g => {
-        const r = g.createRadialGradient(110, 110, 10, 128, 128, 104);
-        r.addColorStop(0, '#fff6e0');
-        r.addColorStop(1, '#ecd9b4');
-        g.fillStyle = r;
-        g.beginPath();
-        g.arc(128, 128, 100, 0, 7);
-        g.fill();
-        g.globalCompositeOperation = 'source-atop';
-        for (let i = 0; i < 16; i++) {
-          g.fillStyle = `rgba(170,150,130,${randRange(0.06, 0.2)})`;
-          g.beginPath();
-          g.arc(randRange(50, 200), randRange(50, 200), randRange(6, 26), 0, 7);
-          g.fill();
-        }
-      })
-    ),
-  })
-);
-moon.scale.set(13, 13, 1);
-moon.position.set(...skyAt(-1.05, 0.4, 160));
-world3d.add(moon);
-const halo = orb('#ffdcae', 52, 0.3);
-halo.position.copy(moon.position);
-const mist = Array.from(
-  {
-    length: 30,
-  },
-  (_, i) => {
-    const a = (i / 30) * PI * 2 + rand(0.3),
-      r = rand(86, 46),
-      s = new T.Sprite(
-        new T.SpriteMaterial({
-          map: puff,
-          color: toColor(pick(['#9a8fb8', '#b09abb', '#7f80b0'])),
-          transparent: true,
-          opacity: rand(0.55, 0.28),
-          depthWrite: false,
-          fog: false,
-        })
-      );
-    s.scale.set(rand(60, 36), rand(22, 13), 1);
-    s.position.set(Math.cos(a) * r, rand(-7, -18), Math.sin(a) * r);
-    s.userData = {
-      a,
-      r,
-    };
-    world3d.add(s);
-    return s;
-  }
-);
-const MAXSTAR = 160,
-  starAt = i => skyAt(-PI / 2 + Math.sin(i * 12.99) * 1.5, 0.2 + 0.5 * Math.abs(Math.sin(i * 7.23)), 160),
-  burnStars = cloud(
-    Array.from(
-      {
-        length: MAXSTAR,
-      },
-      (_, i) => starAt(i + 1)
-    ),
-    6,
-    '#ffd694',
-    {
-      fog: false,
-    }
-  );
-burnStars.geometry.setDrawRange(0, 0);

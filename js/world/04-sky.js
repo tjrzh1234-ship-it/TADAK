@@ -22,8 +22,7 @@ ridge.position.y = 14;
 scene.add(ridge);
 
 function paintSky() {
-  const e = 80,
-    st = [
+  const st = [
       [0, '#0d1330'],
       [0.26, '#1b2350'],
       [0.38, '#303466'],
@@ -39,37 +38,30 @@ function paintSky() {
       st.forEach(a => r.addColorStop(a[0], a[1]));
       g.fillStyle = r;
       g.fillRect(0, 0, w, h);
-      if (e === 90)
-        for (let i = 0; i < 420; i++) {
-          g.fillStyle = `rgba(255,250,235,${randRange(0.12, 0.75)})`;
-          g.fillRect(random() * w, random() * h * 0.38, randRange(0.7, 1.9), randRange(0.7, 1.9));
+      // 구름은 작게 그린 뒤 늘려서 흐리게 한다. 흐림 필터를 쓰면 휴대폰에서 몇 초씩 멈춘다
+      const small = canvas(w / 8, h / 8, k => {
+        for (let i = 0; i < 34; i++) {
+          const y = (randRange(0.24, 0.485) * h) / 8;
+          const x = (random() * w) / 8;
+          const long = randRange(90, 390) / 8;
+          for (let n = 0; n < 9; n++) {
+            k.fillStyle = `rgba(${randRange(170, 220)},${randRange(120, 150)},${randRange(150, 180)},${0.02 + 0.03 * random()})`;
+            k.beginPath();
+            k.ellipse(
+              (x + (n / 9) * long) % (w / 8),
+              y + randRange(-6, 6) / 8,
+              long * randRange(0.1, 0.22),
+              randRange(4, 11) / 8,
+              -0.03,
+              0,
+              7
+            );
+            k.fill();
+          }
         }
-      g.filter = 'blur(5px)';
-      for (let i = 0; i < 34; i++) {
-        const y = randRange(0.24, 0.485) * h,
-          x = random() * w,
-          L = randRange(90, 390),
-          n = 9;
-        for (let k = 0; k < n; k++) {
-          const f = k / n;
-          g.fillStyle =
-            e === 80
-              ? `rgba(${randRange(170, 220)},${randRange(120, 150)},${randRange(150, 180)},${0.02 + 0.03 * random()})`
-              : `rgba(150,95,150,.045)`;
-          g.beginPath();
-          g.ellipse(
-            (x + f * L) % w,
-            y + randRange(-6, 6),
-            L * randRange(0.1, 0.22),
-            randRange(3, 10),
-            -0.03,
-            0,
-            7
-          );
-          g.fill();
-        }
-      }
-      g.filter = 'none';
+      });
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(small, 0, 0, w, h);
     })
   );
   skyM.needsUpdate = true;

@@ -131,6 +131,11 @@ const up = e => {
       new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2),
       cam
     );
+    // 다른 방문자를 눌렀는지. 가장 가까운 사람부터 본다
+    const who = World.people()
+      .filter(p => ray.ray.distanceSqToPoint(vec3(p.x, p.sit === 1 ? 0.8 : 1.15, p.z)) < 0.3)
+      .sort((a, b) => Math.hypot(a.x - eye.x, a.z - eye.z) - Math.hypot(b.x - eye.x, b.z - eye.z))[0];
+    if (who) return World.onTap('person', who.id);
     const h = ray.intersectObjects(targets, false)[0];
     if (h) return World.onTap(h.object.userData.k);
     const p = ray.ray.intersectPlane(new T.Plane(vec3(0, 1, 0), 0), vec3(0, 0, 0));

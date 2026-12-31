@@ -182,25 +182,52 @@ function lamp(x, y, z, c = '#ffb45e', i = 1, r = 2.2, halo = 1, f = 0) {
   }
 }
 
-function lightAt(P, N, out, wrap = 0.3) {
-  out.setRGB(0, 0, 0);
-  out.f = 0;
+/* 한 지점이 등불들에게서 받는 빛. 점이 수십만 개라서, 가까운 등불만 골라 보도록 칸을 나눠 둔다 */
+const LIGHT_CELL = 5;
+let lightCells = null;
+const NO_LAMPS = [];
+function sortLamps() {
+  lightCells = new Map();
   for (const l of lamps) {
+    const reach = l.r * 6;
+    l.reach2 = reach * reach;
+    for (let x = Math.floor((l.p.x - reach) / LIGHT_CELL); x <= Math.floor((l.p.x + reach) / LIGHT_CELL); x++)
+      for (let z = Math.floor((l.p.z - reach) / LIGHT_CELL); z <= Math.floor((l.p.z + reach) / LIGHT_CELL); z++) {
+        const key = x * 1000 + z;
+        lightCells.has(key) ? lightCells.get(key).push(l) : lightCells.set(key, [l]);
+      }
+  }
+}
+function lightAt(P, N, out, wrap = 0.3) {
+  let r = 0,
+    g = 0,
+    b = 0,
+    fire = 0;
+  const close = lightCells.get(Math.floor(P.x / LIGHT_CELL) * 1000 + Math.floor(P.z / LIGHT_CELL)) || NO_LAMPS;
+  for (let i = 0; i < close.length; i++) {
+    const l = close[i];
     const dx = l.p.x - P.x,
       dy = l.p.y - P.y,
       dz = l.p.z - P.z,
-      d = Math.hypot(dx, dy, dz);
-    if (d > l.r * 6) continue;
-    const nd = N ? Math.max(0, ((N.x * dx + N.y * dy + N.z * dz) / (d + 0.001)) * (1 - wrap) + wrap) : 1,
-      f = ((l.i * nd) / (1 + (d / l.r) ** 2 * 2.2)) * (1 - smoothStep(l.r * 3.6, l.r * 6, d));
-    if (l.f) {
-      out.f += f;
-      continue;
+      d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > l.reach2) continue;
+    const d = Math.sqrt(d2);
+    const facing = N ? ((N.x * dx + N.y * dy + N.z * dz) / (d + 0.001)) * (1 - wrap) + wrap : 1;
+    if (facing <= 0) continue;
+    let far = (d - l.r * 3.6) / (l.r * 2.4);
+    far = far <= 0 ? 0 : far >= 1 ? 1 : far * far * (3 - 2 * far);
+    const f = ((l.i * facing) / (1 + (d2 / (l.r * l.r)) * 2.2)) * (1 - far);
+    if (l.f) fire += f;
+    else {
+      r += l.c.r * f;
+      g += l.c.g * f;
+      b += l.c.b * f;
     }
-    out.r += l.c.r * f;
-    out.g += l.c.g * f;
-    out.b += l.c.b * f;
   }
+  out.r = r;
+  out.g = g;
+  out.b = b;
+  out.f = fire;
   return out;
 }
 
@@ -212,6 +239,7 @@ function begin() {
 }
 
 function finish() {
+  sortLamps();
   const P = new T.Vector3(),
     N = new T.Vector3(),
     C = new T.Color();

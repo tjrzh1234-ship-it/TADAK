@@ -201,11 +201,9 @@ const SURFACES = {
         const a = layeredNoise(u, v, 5, 6),
           b = layeredNoise(u + 0.4, v + 0.2, 60, 3),
           r = cellNoise(u, v, 46),
-          pe = r[2] > 0.86 ? smoothStep(0.4, 0.1, r[0]) * 0.6 : 0,
-          r2 = cellNoise(u + 0.33, v + 0.11, 17),
-          pb = 0;
+          pe = r[2] > 0.86 ? smoothStep(0.4, 0.1, r[0]) * 0.6 : 0;
         return [
-          a * 0.9 + b * 0.3 + pe * 0.3 + pb * 0.75,
+          a * 0.9 + b * 0.3 + pe * 0.3,
           0.36 + 0.46 * a + 0.2 * b + pe * 0.16,
           1,
           0.94,

@@ -191,25 +191,54 @@ const topGlow = orb('#ff7a2e', 9, 0.3),
   campGlow = orb('#ff7a2e', 4.6, 0.3);
 topGlow.position.set(0, 1.7, FIRE_Z);
 campGlow.position.set(CAMP_FIRE[0], 0.7, CAMP_FIRE[1]);
-const wisps = Array.from(
-  {
-    length: 8,
-  },
-  (_, i) => {
-    const s = new T.Sprite(
-      new T.SpriteMaterial({
-        map: puff,
-        color: '#dfe2f6',
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      })
-    );
-    s.userData.t = i / 8;
-    world3d.add(s);
-    return s;
-  }
-);
+/* 향 연기. 향 끝에서 가늘게 곧장 오르다가 위로 갈수록 풀리며 흔들린다 */
+const incenseSmoke = new T.Group();
+incenseSmoke.position.set(ALTAR.x, 0, ALTAR.z);
+incenseSmoke.rotation.y = ALTAR.ry;
+world3d.add(incenseSmoke);
+const incenseThreads = INCENSE.map(([dx, dz, lean], i) => {
+  const top = [ALTAR.burner[0] + dx - Math.sin(lean) * 0.34, ALTAR.burner[1] + 0.59, ALTAR.burner[2] + dz];
+  const tip = new T.Mesh(new T.SphereGeometry(0.0085, 10, 8), new T.MeshBasicMaterial({ color: toColor('#ff6a2a').multiplyScalar(3) }));
+  tip.position.set(...top);
+  const shape = new T.PlaneGeometry(0.7, 1.9, 1, 1);
+  shape.translate(0, 0.95, 0);
+  const thread = new T.Mesh(
+    shape,
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { time: { value: 0 }, seed: { value: i * 2.7 + 1 } },
+      vertexShader: `
+        varying vec2 vPos;
+        void main() {
+          vPos = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 vPos;
+        uniform float time, seed;
+        void main() {
+          float y = vPos.y;
+          float x = (vPos.x - 0.5) * 0.7;
+          float loose = smoothstep(0.12, 0.9, y);
+          float bend = sin(y * 7.0 - time * 1.1 + seed) * 0.075 + sin(y * 15.0 - time * 1.9 + seed * 2.0) * 0.03;
+          float curl = sin(y * 11.0 - time * 1.4 + seed * 3.0) * 0.06;
+          float width = 0.0045 + 0.03 * loose * loose;
+          float one = exp(-pow((x - bend * loose) / width, 2.0));
+          float two = exp(-pow((x - (bend + curl) * loose) / (width * 0.8), 2.0));
+          float smoke = (one * 0.6 + two * 0.4) * smoothstep(0.0, 0.02, y) * pow(1.0 - y, 1.3);
+          gl_FragColor = vec4(vec3(0.62, 0.62, 0.72), smoke * 0.62);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })
+  );
+  thread.position.set(...top);
+  thread.renderOrder = 2;
+  incenseSmoke.add(tip, thread);
+  return thread;
+});
 const EMBER_COUNT = 110,
   emberPositions = new Float32Array(EMBER_COUNT * 3).fill(-99),
   embers = Array.from(
