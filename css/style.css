@@ -145,6 +145,33 @@ p {
 #intro h1 {
   font-size: 46px;
 }
+#why {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+#hello {
+  width: min(460px, calc(100% - 32px));
+  padding: 30px 28px 24px;
+  border: 3px solid var(--ink);
+  border-radius: 24px;
+  background: var(--paper);
+  text-align: center;
+}
+#hello h2 {
+  font-size: clamp(25px, 8vw, 32px);
+}
+#hello p {
+  margin-top: 16px;
+  font-size: 17px;
+  line-height: 1.75;
+}
+#hello .row {
+  justify-content: center;
+  margin-top: 24px;
+}
 #intro > p {
   margin: 6px 0 12px;
 }

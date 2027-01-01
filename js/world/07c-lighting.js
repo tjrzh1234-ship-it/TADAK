@@ -1,6 +1,7 @@
 /* 등불 빛을 입혀 마을을 완성하고 하늘을 그린다 */
 
 const town = finish();
+freeBushes();
 town.traverse(o => {
   if (o.matrixAutoUpdate && !smokes.includes(o)) {
     o.updateMatrix();

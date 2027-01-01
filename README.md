@@ -8,6 +8,7 @@
 | 바꾸고 싶은 것 | 파일 |
 |---|---|
 | NPC 대사, 상점 물건과 가격, 질문 목록 | `js/settings.js` |
+| 첫 화면 인사말 | `index.html`의 `hello` |
 | 색, 버튼, 대화창 모양 | `css/style.css` |
 | 편지, 기록, 태우기 동작 | `js/app.js` |
 | 모닥불, 바람, 음악의 크기와 파일 | `js/settings.js` 맨 아래 `SOUND` |

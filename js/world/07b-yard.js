@@ -359,6 +359,8 @@ bamboo(-28, 0);
 block(27.4, -23, 1.7);
 block(23.5, -24, 1.7);
 block(-27.8, -2, 2);
+// 수풀. 심는 동안만 자리를 차지하고, 다 심은 뒤에는 헤치고 지나갈 수 있게 풀어 준다
+const bushes = [];
 guard = planted = 0;
 while (planted < 30 && guard++ < 900) {
   const x = rand(28, -28),
@@ -367,8 +369,12 @@ while (planted < 30 && guard++ < 900) {
   const s = rand(1.15, 0.75);
   bush(x, z, s, pick([null, '#f0c84f', '#ef9db4', '#fff0d8', '#b79ae0']));
   block(x, z, 0.55 * s);
+  bushes.push({ x, z, r: 0.8 * s, solid: solids[solids.length - 1] });
   planted++;
 }
+const freeBushes = () => {
+  for (const b of bushes) solids.splice(solids.indexOf(b.solid), 1);
+};
 
 guard = planted = 0;
 while (planted < 1500 * (coarse ? 0.55 : 1) && guard++ < 20000) {

@@ -15,6 +15,8 @@ function tick(dt, s, st) {
   prevT = now;
   Weather.update(dt, s, st.weather);
   Footprints.update(s);
+  // 지나가면 잎이 벌어지고, 멀어지면 스르르 돌아온다
+  walker.uWalker.value.set(st.x, st.z, st.mode === 'intro' ? 0 : 1);
   const lookUp = Fireworks.update(dt, s, st.show);
   purpleMix += ((st.purple ? 1 : 0) - purpleMix) * Math.min(1, dt * 3);
   const fl = calm ? 1 : 0.9 + 0.07 * Math.sin(s * 11) + 0.05 * Math.sin(s * 17.3) + 0.04 * Math.sin(s * 5.1);

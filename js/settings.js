@@ -120,6 +120,7 @@ const SOUND = {
   rain: { file: 'sound/rain.mp3', volume: 0.24, loop: 60 },
   music: { file: 'sound/music.mp3', volume: 0.32, loop: 127 },
   fireworks: 0.5,
+  steps: 0.58, // 발소리
 };
 
 /* 여러 명이 같이 들어오는 서버(Supabase). url과 key를 적으면 켜지고, 비우면 혼자 있는 마을이 된다.

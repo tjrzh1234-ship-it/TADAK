@@ -59,6 +59,16 @@
     save('ash', ashCount);
   };
 
+  // 인사말. '다시 보지 않기'를 누르기 전까지 들어올 때마다 뜬다
+  const hello = $('hello');
+  $('helloOk').onclick = () => hello.close();
+  $('helloNever').onclick = () => {
+    save('helloSeen', true);
+    hello.close();
+  };
+  $('why').onclick = () => hello.showModal();
+  if (!load('helloSeen', false)) hello.showModal();
+
   // 3D 마을
   const loadScript = src =>
     new Promise((ok, no) => {

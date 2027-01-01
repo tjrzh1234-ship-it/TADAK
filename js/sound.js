@@ -181,6 +181,7 @@ const createSound = ctx => {
     grass: { make: makeGrass, seconds: 0.26, volume: 0.26 },
     stone: { make: makeStone, seconds: 0.12, volume: 0.35 },
     snow: { make: makeSnow, seconds: 0.24, volume: 0.27 },
+    bush: { make: makeGrass, seconds: 0.34, volume: 0.42 },
     wet: { make: makeWet, seconds: 0.24, volume: 0.3 },
   };
   for (const kind of Object.values(STEPS)) kind.takes = Array.from({ length: 6 }, () => burst(kind.seconds, kind.make));
@@ -197,7 +198,7 @@ const createSound = ctx => {
     const gain = ctx.createGain();
     node.buffer = takes[take % takes.length];
     node.playbackRate.value = rand(0.9, 1.1);
-    gain.gain.value = volume * loud * rand(0.85, 1.1);
+    gain.gain.value = volume * loud * SOUND.steps * rand(0.85, 1.1);
     node.connect(gain);
     gain.connect(master);
     node.start();

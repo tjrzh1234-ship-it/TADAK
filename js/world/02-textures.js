@@ -296,6 +296,8 @@ const CHAR_GLOW = `
 
 /* 날씨가 표면에 남기는 것. 값은 15-weather.js가 넣는다
    uRoof는 마을을 위에서 내려다본 높이 그림이다. 지붕 밑에는 눈도 비도 닿지 않게 한다 */
+// 걷는 사람 자리. 잎과 풀이 비켜난다
+const walker = { uWalker: { value: new T.Vector3(0, 0, 0) } };
 const weatherLook = { uSnow: { value: 0 }, uWet: { value: 0 }, uRoof: { value: null } };
 const WEATHER_SURFACE = `
   // 둘레까지 재서 가장 낮은 값을 쓴다. 전깃줄처럼 가는 것은 눈을 막지 못한다
@@ -317,6 +319,14 @@ const WEATHER_SURFACE = `
   diffuseColor.rgb *= 1.0 - 0.38 * wWet;
 `;
 
+const LEAF_PART = `
+  vec2 wPush = position.xz - uWalker.xy;
+  float wFar = length(wPush);
+  float wPart = uWalker.z * (1.0 - smoothstep(0.15, 1.0, wFar)) * (1.0 - smoothstep(0.7, 1.6, position.y)) * smoothstep(0.0, 0.25, position.y);
+  transformed.xz += wPush / max(wFar, 0.05) * wPart * 0.34;
+  transformed.y -= wPart * 0.16;
+`;
+
 function patch(m, grime, leaf, land, charred) {
   let gt = null;
   if (land) {
@@ -324,7 +334,7 @@ function patch(m, grime, leaf, land, charred) {
   }
   m.onBeforeCompile = s => {
     s.uniforms.uFire = fireColor;
-    Object.assign(s.uniforms, weatherLook);
+    Object.assign(s.uniforms, weatherLook, walker);
     if (land) {
       s.uniforms.gMap = {
         value: gt.map,
@@ -333,11 +343,13 @@ function patch(m, grime, leaf, land, charred) {
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 lit;varying vec4 vLit;varying vec3 vWp;varying float vUp;'
+        '#include <common>\nuniform vec3 uWalker;attribute vec4 lit;varying vec4 vLit;varying vec3 vWp;varying float vUp;'
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLit=lit;vWp=(modelMatrix*vec4(position,1.)).xyz;vUp=normalize(mat3(modelMatrix)*objectNormal).y;'
+        '#include <begin_vertex>\n' +
+          (leaf ? LEAF_PART : '') +
+          'vLit=lit;vWp=(modelMatrix*vec4(position,1.)).xyz;vUp=normalize(mat3(modelMatrix)*objectNormal).y;'
       );
     s.fragmentShader = s.fragmentShader
       .replace(

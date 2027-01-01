@@ -38,6 +38,7 @@
 
     <section id="intro">
       <h1>감정소각장</h1>
+      <button id="why">만든 이유</button>
       <p>오늘 밤 마음에 걸린 일을 적어서, 태우고 가세요.</p>
       <form id="enter">
         <div id="me">
@@ -73,6 +74,16 @@
         <button id="stand">일어나기</button>
       </div>
     </div>
+
+    <!-- 첫 화면에 뜨는 인사말. 글은 여기서 바로 고치면 됩니다 -->
+    <dialog id="hello" aria-labelledby="helloT">
+      <h2 id="helloT">이 공간을 만든 이유</h2>
+      <p>오늘 하루가 힘들었던 분,<br />털어놓기 힘든 고민을 가진 분들을 위해 만들었습니다.</p>
+      <p>묵혔던 감정은 여기서 태우고,<br />마음의 위로를 얻고 가셨으면 좋겠습니다.</p>
+      <div class="row">
+        <button class="go" id="helloOk" autofocus>확인</button><button id="helloNever">다시 보지 않기</button>
+      </div>
+    </dialog>
 
     <dialog id="panel" aria-labelledby="pName">
       <div class="wrap">

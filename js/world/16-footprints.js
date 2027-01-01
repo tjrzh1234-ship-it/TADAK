@@ -1,6 +1,8 @@
 /* 발밑. 무엇을 밟는지 알아내고, 발자국을 잠깐 남긴다 */
 const onSlab = (x, z) => slabs.some(s => (x - s[0]) ** 2 + (z - s[1]) ** 2 < s[2] ** 2);
 
+const inBush = (x, z) => bushes.some(b => (x - b.x) ** 2 + (z - b.z) ** 2 < b.r ** 2);
+
 // 'snow', 'stone', 'dirt', 'grass' 가운데 하나
 const surfaceAt = (x, z) => {
   const melted = Math.hypot(x, z - FIRE_Z) < 5 || Math.hypot(x - CAMP_FIRE[0], z - CAMP_FIRE[1]) < 2.4;
@@ -98,7 +100,7 @@ const Footprints = (() => {
     slots.tint.setXYZW(n, color.r, color.g, color.b, dark);
     for (const k in slots) slots[k].needsUpdate = true;
     if (!calm && (kind === 'dirt' || kind === 'snow')) puffAt(fx, fz);
-    return kind;
+    return inBush(x, z) ? 'bush' : kind;
   }
   const update = s => {
     clock = s;
