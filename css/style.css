@@ -161,9 +161,11 @@ p {
   text-align: center;
 }
 #hello h2 {
+  text-wrap: balance;
   font-size: clamp(25px, 8vw, 32px);
 }
 #hello p {
+  text-wrap: balance;
   margin-top: 16px;
   font-size: 17px;
   line-height: 1.75;
