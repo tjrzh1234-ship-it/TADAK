@@ -246,12 +246,15 @@ const slabGeometries = [0, 1, 2, 3, 4].map(() => {
   return g;
 });
 const GREY = ['#b8afa4', '#a59d95', '#c2b7a8', '#aca39b'],
-  slabAt = (x, z, s, sy = 1) =>
+  slabs = [],
+  slabAt = (x, z, s, sy = 1) => {
+    slabs.push([x, z, s * 0.93]);
     addShape('plaster', pick(slabGeometries), x, 0.02, z, {
       s: [s * rand(1.1, 0.85), sy, s * rand(1.05, 0.8)],
       ry: rand(6),
       c: pick(GREY),
     });
+  };
 for (const p of PATHS)
   for (let j = 1; j < p.length; j++) {
     const [a, b] = [p[j - 1], p[j]],

@@ -13,6 +13,8 @@ function tick(dt, s, st) {
   const now = performance.now();
   if (prevT) adapt((now - prevT) / 1000);
   prevT = now;
+  Weather.update(dt, s, st.weather);
+  Footprints.update(s);
   const lookUp = Fireworks.update(dt, s, st.show);
   purpleMix += ((st.purple ? 1 : 0) - purpleMix) * Math.min(1, dt * 3);
   const fl = calm ? 1 : 0.9 + 0.07 * Math.sin(s * 11) + 0.05 * Math.sin(s * 17.3) + 0.04 * Math.sin(s * 5.1);

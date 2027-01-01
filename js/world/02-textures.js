@@ -294,6 +294,29 @@ const CHAR_GLOW = `
   totalEmissiveRadiance += (mix(vec3(0.9, 0.16, 0.02), vec3(0.55, 0.12, 1.1), smoothstep(0.7, 1.2, uFire.b / max(uFire.r, 0.01))) * crack * burning * 1.1 + vec3(0.05, 0.007, 0.0) * burning) * uFire.r;
 `;
 
+/* 날씨가 표면에 남기는 것. 값은 15-weather.js가 넣는다
+   uRoof는 마을을 위에서 내려다본 높이 그림이다. 지붕 밑에는 눈도 비도 닿지 않게 한다 */
+const weatherLook = { uSnow: { value: 0 }, uWet: { value: 0 }, uRoof: { value: null } };
+const WEATHER_SURFACE = `
+  // 둘레까지 재서 가장 낮은 값을 쓴다. 전깃줄처럼 가는 것은 눈을 막지 못한다
+  float wRoof = 0.0;
+  if (uSnow + uWet > 0.0) {
+    vec2 wAt = (vec2(vWp.x, -vWp.z) + 36.0) / 72.0;
+    const float wStep = 0.34 / 72.0;
+    wRoof = min(
+      min(texture2D(uRoof, wAt + vec2(wStep, 0.0)).r, texture2D(uRoof, wAt - vec2(wStep, 0.0)).r),
+      min(texture2D(uRoof, wAt + vec2(0.0, wStep)).r, texture2D(uRoof, wAt - vec2(0.0, wStep)).r));
+  }
+  float wOpen = smoothstep(-0.45, -0.12, vWp.y - wRoof);
+  // 모닥불 둘레는 녹아 있다
+  float wMelt = smoothstep(2.9, 6.2, distance(vWp.xz, vec2(0.0, -4.0))) * smoothstep(1.2, 3.0, distance(vWp.xz, vec2(-9.6, 14.0)));
+  float wNoise = sin(vWp.x * 1.9 + sin(vWp.z * 1.3) * 1.7) * sin(vWp.z * 2.3 + sin(vWp.x * 1.1) * 1.5);
+  float wLay = smoothstep(0.3, 0.72, vUp + wNoise * 0.12) * wOpen * wMelt;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.79, 0.9), clamp(wLay * uSnow * (1.0 + wNoise * 0.25), 0.0, 0.94));
+  float wWet = uWet * wOpen * smoothstep(0.2, 0.8, vUp);
+  diffuseColor.rgb *= 1.0 - 0.38 * wWet;
+`;
+
 function patch(m, grime, leaf, land, charred) {
   let gt = null;
   if (land) {
@@ -301,6 +324,7 @@ function patch(m, grime, leaf, land, charred) {
   }
   m.onBeforeCompile = s => {
     s.uniforms.uFire = fireColor;
+    Object.assign(s.uniforms, weatherLook);
     if (land) {
       s.uniforms.gMap = {
         value: gt.map,
@@ -309,16 +333,16 @@ function patch(m, grime, leaf, land, charred) {
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute vec4 lit;varying vec4 vLit;varying vec3 vWp;'
+        '#include <common>\nattribute vec4 lit;varying vec4 vLit;varying vec3 vWp;varying float vUp;'
       )
       .replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\nvLit=lit;vWp=(modelMatrix*vec4(position,1.)).xyz;'
+        '#include <begin_vertex>\nvLit=lit;vWp=(modelMatrix*vec4(position,1.)).xyz;vUp=normalize(mat3(modelMatrix)*objectNormal).y;'
       );
     s.fragmentShader = s.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec4 vLit;varying vec3 vWp;uniform vec3 uFire;' +
+        '#include <common>\nvarying vec4 vLit;varying vec3 vWp;varying float vUp;uniform vec3 uFire;uniform float uSnow,uWet;uniform sampler2D uRoof;' +
           (land ? 'uniform sampler2D gMap;' : '')
       )
       .replace(
@@ -328,7 +352,12 @@ function patch(m, grime, leaf, land, charred) {
           : '#include <color_fragment>') +
           '\n' +
           NEAR_FADE +
-          (grime ? 'diffuseColor.rgb*=mix(.5,1.,smoothstep(-.1,.75,vWp.y));' : '')
+          (grime ? 'diffuseColor.rgb*=mix(.5,1.,smoothstep(-.1,.75,vWp.y));' : '') +
+          WEATHER_SURFACE
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.3, wWet);'
       )
       .replace(
         '#include <emissivemap_fragment>',

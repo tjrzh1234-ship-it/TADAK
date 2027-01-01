@@ -108,6 +108,8 @@ const WORLD_FILES = [
   '12-loop.js',
   '13-fireworks.js',
   '14-board.js',
+  '15-weather.js',
+  '16-footprints.js',
 ];
 
 /* 소리. volume은 0(안 들림)~1(가장 크게).
@@ -115,6 +117,7 @@ const WORLD_FILES = [
 const SOUND = {
   fire: { file: 'sound/fire.mp3', volume: 0.425, loop: 70 },
   wind: { file: 'sound/wind.mp3', volume: 0.22, loop: 54 },
+  rain: { file: 'sound/rain.mp3', volume: 0.24, loop: 60 },
   music: { file: 'sound/music.mp3', volume: 0.32, loop: 127 },
   fireworks: 0.5,
 };

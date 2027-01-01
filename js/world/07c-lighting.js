@@ -11,13 +11,15 @@ town.traverse(o => {
 // 하늘
 paintSky();
 world3d.environmentIntensity = 0.8;
+// 평소 하늘빛. 날씨가 이 값을 바꾸고, 불꽃놀이는 여기서부터 어두워진다
+const LOOK = { sky: new T.Color(1.9, 1.9, 1.9), fog: toColor('#3f3b62'), moon: 1, stars: 1, light: 1 };
 
 const skyAt = (a, h, r = 168) => {
   const q = Math.sqrt(1 - h * h);
   return [Math.cos(a) * q * r, h * r, Math.sin(a) * q * r];
 };
 
-cloud(
+const faintStars = cloud(
   Array.from(
     {
       length: 520,
@@ -31,7 +33,7 @@ cloud(
     opacity: 0.8,
   }
 );
-cloud(
+const brightStars = cloud(
   Array.from(
     {
       length: 46,

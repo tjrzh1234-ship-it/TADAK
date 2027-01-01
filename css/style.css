@@ -726,3 +726,221 @@ dialog::backdrop {
     bottom: 84px;
   }
 }
+
+#sky {
+  display: block;
+}
+
+/* ---- 손가락으로 조작하는 기기 ---- */
+#stick {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  border: 2.5px solid #fbf3df8c;
+  background: #1d254770;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#stick[hidden] {
+  display: none;
+}
+/* 눈에 보이는 원보다 넓게 잡힌다 */
+#stick::before {
+  content: '';
+  position: absolute;
+  inset: -18px;
+  border-radius: 50%;
+}
+#stick i {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #fbf3dfd9;
+  border: 2.5px solid #43302a;
+  pointer-events: none;
+  transition: transform 0.12s;
+}
+#stick.held i {
+  transition: none;
+}
+#stick.run {
+  border-color: #ffb36b;
+}
+.touch #world {
+  touch-action: none;
+}
+.touch #hud {
+  top: calc(10px + env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+}
+.touch #dock {
+  bottom: calc(10px + env(safe-area-inset-bottom));
+}
+/* 오른손 엄지가 닿는 자리에 누르는 것을 모은다 */
+.touch #act,
+.touch #hud #pat {
+  position: fixed;
+  left: auto;
+  right: max(16px, env(safe-area-inset-right));
+  transform: none;
+  min-height: 56px;
+  padding: 8px 20px;
+  border-radius: 28px;
+  font-size: 17px;
+}
+.touch #hud #pat {
+  bottom: calc(112px + env(safe-area-inset-bottom));
+}
+.touch #act {
+  bottom: calc(180px + env(safe-area-inset-bottom));
+}
+.touch #rest > .row {
+  bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px) {
+  #news {
+    top: 122px;
+  }
+}
+
+/* 눕힌 휴대폰: 위아래가 좁다 */
+@media (max-height: 520px) and (orientation: landscape) {
+  .touch #stick {
+    left: max(26px, env(safe-area-inset-left));
+    bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+  .touch #hud #pat {
+    bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  .touch #act {
+    bottom: calc(86px + env(safe-area-inset-bottom));
+  }
+  .touch #dock {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    gap: 5px;
+  }
+  .touch #dock button {
+    flex: none;
+    width: clamp(46px, 7.6vw, 64px);
+    height: 58px;
+    font-size: 12px;
+  }
+  .touch #dock i {
+    width: 40px;
+    height: 30px;
+  }
+  #news {
+    top: 62px;
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    transform: none;
+    max-width: 62vw;
+  }
+  #intro .tiny {
+    display: none;
+  }
+  #start {
+    position: sticky;
+    bottom: 0;
+  }
+  #restT {
+    bottom: 76px;
+  }
+  #intro {
+    bottom: 10px;
+    left: max(12px, env(safe-area-inset-left));
+    width: min(520px, calc(100% - 24px));
+    max-height: calc(100% - 20px);
+    overflow: auto;
+    padding: 10px 16px;
+  }
+  #intro h1 {
+    font-size: 28px;
+  }
+  #intro > p {
+    margin: 2px 0 6px;
+  }
+  .wrap {
+    grid-template-columns: 150px minmax(0, 1fr);
+    min-height: 0;
+  }
+  .art {
+    height: auto;
+    padding: 10px 8px;
+  }
+  .art img {
+    max-height: 210px;
+  }
+  .main {
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .top h2 {
+    font-size: 26px;
+  }
+  .letter {
+    height: 104px;
+  }
+  /* 태우는 화면은 그림과 글을 나란히 */
+  #fire canvas {
+    height: 56vh;
+  }
+  #fire .foot {
+    min-height: 96px;
+  }
+  #fire h2 {
+    font-size: 26px;
+  }
+  #fire p {
+    margin: 0 0 6px;
+  }
+}
+
+/* 가운데가 접히는 두 화면 기기: 창이 접힌 자리에 걸치지 않게 오른쪽 화면에 연다 */
+@media (horizontal-viewport-segments: 2) {
+  #panel,
+  #fire {
+    width: calc(env(viewport-segment-width 1 0) - 20px);
+    margin-left: calc(env(viewport-segment-left 1 0) + 10px);
+    margin-right: auto;
+  }
+  #dock,
+  .touch #dock {
+    left: calc(env(viewport-segment-left 1 0) + 10px);
+    right: auto;
+    transform: none;
+  }
+}
+
+/* 누를 때마다 화면 전체가 파랗게 번쩍이는 휴대폰 기본 효과를 끈다.
+   대신 버튼은 살짝 눌리는 모습으로 알려 준다 */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+#world {
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#hud,
+#dock,
+#act,
+#rest {
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:active:not(:disabled) {
+  filter: brightness(0.88);
+}

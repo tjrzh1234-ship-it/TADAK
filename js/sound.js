@@ -82,34 +82,129 @@ const createSound = ctx => {
     }
   }
 
-  // 흙길 발소리
-  const steps = Array.from({ length: 5 }, () => {
-    const buffer = ctx.createBuffer(1, Math.round(rate * 0.16), rate);
-    const data = buffer.getChannelData(0);
-    let thud = 0;
-    let grit = 0;
-    let grain = 0;
+  /* 발소리. 바닥마다 결이 다르다. 음이 도드라지면 플라스틱처럼 들려서 모두 잡음으로만 빚는다
+     dirt 사박, grass 스륵, stone 낮고 짧은 톡, snow 뽀드득, wet 젖은 바닥에 얹히는 찰박 */
+  const burst = (seconds, shape) => {
+    const buffer = ctx.createBuffer(1, Math.round(rate * seconds), rate);
+    shape(buffer.getChannelData(0));
+    return buffer;
+  };
+  const noise = () => Math.random() * 2 - 1;
+  const makeDirt = data => {
+    let thud = 0,
+      grit = 0,
+      grain = 0;
     for (let i = 0; i < data.length; i++) {
       const t = i / rate;
-      const white = Math.random() * 2 - 1;
       if (Math.random() < 0.004) grain = Math.random();
       grain *= 0.992;
+      const white = noise();
       thud += (white - thud) * 0.03;
       grit += (white - grit) * 0.28;
-      const attack = Math.min(1, t / 0.006);
-      data[i] = attack * (thud * 2.4 * Math.exp(-t / 0.03) + grit * grain * 0.5 * Math.exp(-t / 0.05));
+      data[i] = Math.min(1, t / 0.006) * (thud * 2.4 * Math.exp(-t / 0.03) + grit * grain * 0.5 * Math.exp(-t / 0.05));
     }
-    return buffer;
-  });
-  function step(run) {
+  };
+  // 풀잎이 눌리며 스치는 소리. 시작이 부드럽고 높은 바람 소리에 가깝다
+  const makeGrass = data => {
+    const long = data.length / rate;
+    const second = rand(0.07, 0.11);
+    let low = 0,
+      soft = 0,
+      blade = 0,
+      thud = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate;
+      const white = noise();
+      low += (white - low) * 0.12;
+      soft += (white - low - soft) * 0.5;
+      if (Math.random() < 0.0035) blade = rand(0.3, 1);
+      blade *= 0.9955;
+      thud += (white - thud) * 0.025;
+      const press = Math.sin(Math.PI * Math.min(1, t / (second * 1.5))) ** 2;
+      const lift = Math.exp(-(((t - second * 1.9) / 0.03) ** 2)) * 0.55;
+      data[i] = (soft * (0.16 + 0.5 * blade) * (press + lift) + thud * 1.1 * Math.exp(-t / 0.035) * Math.min(1, t / 0.008)) * Math.min(1, (long - t) / 0.03);
+    }
+  };
+  // 돌: 울림 없이 짧고 단단하다
+  const makeStone = data => {
+    let knock = 0,
+      body = 0,
+      edge = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate;
+      const white = noise();
+      body += (white - body) * 0.055;
+      knock += (body - knock) * 0.4;
+      edge += (white - edge) * 0.45;
+      const scrape = Math.exp(-(((t - 0.055) / 0.022) ** 2)) * 0.05;
+      data[i] = Math.min(1, t / 0.0015) * (knock * 3.1 * Math.exp(-t / 0.016) + edge * (0.3 * Math.exp(-t / 0.0045) + scrape));
+    }
+  };
+  // 눈: 잔 알갱이가 촘촘히 부서지며 눌린다
+  const makeSnow = data => {
+    let low = 0,
+      soft = 0,
+      grain = 0,
+      wait = 0,
+      pack = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate;
+      const white = noise();
+      const weight = Math.sin(Math.PI * Math.min(1, t / 0.2)) ** 1.4;
+      if (--wait < 0) {
+        grain = rand(0.35, 1);
+        wait = rate * rand(0.0022, 0.0075);
+      }
+      grain *= 0.987;
+      low += (white - low) * 0.09;
+      soft += (white - low - soft) * 0.3;
+      pack += (white - pack) * 0.04;
+      data[i] = weight * (soft * (0.1 + grain * 0.95) + pack * 0.7);
+    }
+  };
+  const makeWet = data => {
+    let low = 0,
+      soft = 0,
+      drop = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / rate;
+      const white = noise();
+      low += (white - low) * 0.2;
+      soft += (low - soft) * 0.35;
+      if (Math.random() < 0.0016) drop = Math.random();
+      drop *= 0.994;
+      data[i] = Math.min(1, t / 0.01) * soft * (0.55 * Math.exp(-t / 0.05) + drop * 0.5 * Math.exp(-t / 0.09));
+    }
+  };
+  const STEPS = {
+    dirt: { make: makeDirt, seconds: 0.16, volume: 0.37 },
+    grass: { make: makeGrass, seconds: 0.26, volume: 0.26 },
+    stone: { make: makeStone, seconds: 0.12, volume: 0.35 },
+    snow: { make: makeSnow, seconds: 0.24, volume: 0.27 },
+    wet: { make: makeWet, seconds: 0.24, volume: 0.3 },
+  };
+  for (const kind of Object.values(STEPS)) kind.takes = Array.from({ length: 6 }, () => burst(kind.seconds, kind.make));
+  const steps = STEPS.dirt.takes;
+
+  let lastTake = -1;
+  function playStep(kind, loud) {
+    const { takes, volume } = STEPS[kind];
+    // 같은 소리가 잇달아 나오면 기계처럼 들린다
+    let take = Math.floor(Math.random() * (takes.length - 1));
+    if (take >= lastTake) take++;
+    lastTake = take;
     const node = ctx.createBufferSource();
     const gain = ctx.createGain();
-    node.buffer = steps[Math.floor(Math.random() * steps.length)];
-    node.playbackRate.value = rand(0.88, 1.12);
-    gain.gain.value = 0.3 + run * 0.25;
+    node.buffer = takes[take % takes.length];
+    node.playbackRate.value = rand(0.9, 1.1);
+    gain.gain.value = volume * loud * rand(0.85, 1.1);
     node.connect(gain);
     gain.connect(master);
     node.start();
+  }
+  function step(kind, run, wet, loud = 1) {
+    playStep(kind, loud * (1 + run * 0.8));
+    if (wet && kind !== 'snow') playStep('wet', loud * (1 + run * 0.6));
   }
 
   // 토닥토닥: 목도리를 가볍게 두드리는 소리
@@ -198,6 +293,14 @@ const createSound = ctx => {
   // 불 가까이에서는 음악이 불소리에 묻히지 않게 조금 키운다
   let musicOn = false;
   let nearFire = 0;
+  /* 빗소리. 비가 오는 날에만 파일을 받는다 */
+  let rainTrack = null;
+  function rain(amount) {
+    if (!amount && !rainTrack) return;
+    rainTrack ??= track(SOUND.rain, master);
+    rainTrack.level(amount, 1.5);
+  }
+
   const music = on => {
     musicOn = on;
     musicTrack.level(on ? 1 + 0.3 * nearFire : 0, 0.8);
@@ -219,5 +322,5 @@ const createSound = ctx => {
     for (const { tag } of tracks) if (tag) document.hidden ? tag.pause() : tag.play().catch(() => {});
   });
 
-  return { fire, step, pat, shred, bell, boom, music, mute, tick };
+  return { fire, rain, step, pat, shred, bell, boom, music, mute, tick };
 };

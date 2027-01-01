@@ -356,9 +356,7 @@ const Fireworks = (() => {
   }
   const pixelScale = () => renderer.domElement.height / (2 * Math.tan((cam.fov * PI) / 360));
 
-  const SKY_DAY = new T.Color(1.9, 1.9, 1.9),
-    SKY_NIGHT = new T.Color(0.42, 0.5, 0.82),
-    FOG_DAY = toColor('#3f3b62'),
+  const SKY_NIGHT = new T.Color(0.42, 0.5, 0.82),
     FOG_NIGHT = toColor('#171a36'),
     AMBIENT = ambientLight.color.clone(),
     ENVIRONMENT = world3d.environmentIntensity;
@@ -367,26 +365,23 @@ const Fireworks = (() => {
   function update(dt, s, show) {
     const t = show ? show.t : -1;
     const goal = show ? smoothStep(0, 4.5, t) * (1 - smoothStep(SHOW.wordsEnd, SHOW.end, t)) : 0;
-    const changed = Math.abs(goal - night.value) > 0.0005 || flash > 0.003;
     night.value += (goal - night.value) * (1 - Math.exp(-3 * dt));
     if (!show && night.value < 0.001) night.value = 0;
     flash *= Math.exp(-4.5 * dt);
-    if (changed || night.value > 0) {
-      const n = night.value;
-      const pop = calm ? 0 : flash;
-      skyM.color.copy(SKY_DAY).lerp(SKY_NIGHT, n);
-      world3d.fog.color.copy(FOG_DAY).lerp(FOG_NIGHT, n);
-      world3d.environmentIntensity = ENVIRONMENT * (1 - 0.6 * n);
-      moonLight.intensity = 1.2 * (1 - 0.55 * n);
-      ambientLight.intensity = 1 - 0.6 * n + pop * 0.9;
-      ambientLight.color.copy(AMBIENT).lerp(flashColor, Math.min(0.7, pop));
-      nightStars.material.opacity = 0.85 * n;
-    }
+    const n = night.value;
+    const pop = calm ? 0 : flash;
+    skyM.color.copy(LOOK.sky).lerp(SKY_NIGHT, n);
+    world3d.fog.color.copy(LOOK.fog).lerp(FOG_NIGHT, n);
+    world3d.environmentIntensity = ENVIRONMENT * (1 - 0.6 * n);
+    moonLight.intensity = 1.2 * LOOK.light * (1 - 0.55 * n);
+    ambientLight.intensity = 1 - 0.6 * n + pop * 0.9;
+    ambientLight.color.copy(AMBIENT).lerp(flashColor, Math.min(0.7, pop));
+    nightStars.material.opacity = 0.85 * n * LOOK.stars;
     nightStars.visible = night.value > 0.01;
     // 글귀가 떠 있는 동안에는 달이 글자를 가리지 않게 물러난다
     const clear = show ? smoothStep(SHOW.words - 1.5, SHOW.words + 0.5, t) * (1 - smoothStep(SHOW.wordsEnd, SHOW.wordsEnd + 3, t)) : 0;
-    moon.material.opacity = 1 - 0.94 * clear;
-    halo.material.opacity = 0.3 * (1 - 0.9 * clear);
+    moon.material.opacity = LOOK.moon * (1 - 0.94 * clear);
+    halo.material.opacity = 0.3 * LOOK.moon * (1 - 0.9 * clear);
 
     sparks.visible = !!show && t > SHOW.first - 1;
     sparkMaterial.uniforms.time.value = s;

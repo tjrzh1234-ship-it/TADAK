@@ -203,16 +203,20 @@
   }
   // 전화나 다른 앱 때문에 소리가 끊겼으면 다음에 화면을 누를 때 이어서 튼다
   addEventListener('pointerdown', () => AC && AC.state !== 'running' && AC.resume());
+  const sky = { snow: 0, rain: 0, lying: 0, cover: 0, fog: 0 };
+  let rainHeard = 0;
   function tickSound() {
     if (!audible()) return;
     const toFire = Math.hypot(player.x, player.z + 4) - 2;
     const toCamp = (Math.hypot(player.x + 9.6, player.z - 14) - 1) * 1.3;
     const near = blaze ? 1 : rest ? 0.75 : clamp(1 - Math.min(toFire, toCamp) / 22, 0, 1) ** 1.6;
     sounds.fire(near, Math.min(1, blaze + (isOn('match') ? 0.35 : 0)));
+    if (rainHeard !== sky.rain) sounds.rain((rainHeard = sky.rain));
     sounds.tick();
   }
-  function footstep(q, run) {
-    if (audible()) sounds.step(run);
+  // far: 나에게서 떨어진 거리. 다른 사람 발소리는 가까울 때만 작게 들린다
+  function footstep(kind, run, far = 0) {
+    if (audible() && far < 9) sounds.step(kind, run, sky.rain > 0, far ? 0.45 * (1 - far / 9) : 1);
   }
   $('mute').onclick = () => {
     soundMode = (soundMode + 1) % 3;
@@ -285,12 +289,18 @@
 
   const speak = (o, t) => o?.say(t);
   // 화면 위쪽에 잠깐 떴다 사라지는 소식
+  const newsLine = [];
   let newsTimer = 0;
   function news(text) {
-    $('news').textContent = text;
-    $('news').classList.add('on');
-    clearTimeout(newsTimer);
-    newsTimer = setTimeout(() => $('news').classList.remove('on'), 5000);
+    if (!newsLine.includes(text)) newsLine.push(text);
+    if (!newsTimer) nextNews();
+  }
+  function nextNews() {
+    const text = newsLine.shift();
+    $('news').classList.toggle('on', !!text);
+    if (text) $('news').textContent = text;
+    // 기다리는 소식이 있으면 조금 빨리 넘긴다
+    newsTimer = text ? setTimeout(nextNews, newsLine.length ? 3500 : 5000) : 0;
   }
   function peerLeft(id) {
     others.get(id)?.a.remove();
@@ -450,6 +460,31 @@
       KeyD: [1, 0],
       ArrowRight: [1, 0],
     };
+  /* 손가락으로 조작하는 기기 */
+  let onTouch = matchMedia('(pointer: coarse)').matches;
+  const stick = createStick($('stick'), () => {
+    path = [];
+    arrive = null;
+    if (rest?.log) stand();
+  });
+  const markTouch = () => {
+    document.body.classList.toggle('touch', onTouch);
+    $('wide').hidden = !onTouch;
+  };
+  markTouch();
+  // 마우스와 터치를 다 쓰는 노트북은 화면을 처음 만질 때 조이스틱을 꺼낸다
+  addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch' || onTouch) return;
+    onTouch = true;
+    markTouch();
+  });
+  const upright = () => innerHeight > innerWidth;
+  async function goWide() {
+    if (!(await wideScreen.open()) && upright()) news('휴대폰을 옆으로 돌리면 넓게 볼 수 있어요');
+  }
+  $('wide').onclick = () => (wideScreen.on ? wideScreen.close() : goWide());
+  document.addEventListener('fullscreenchange', () => ($('wide').textContent = wideScreen.on ? '원래대로' : '가로로'));
+
   const busy = () => !inside || rest || player.glide || document.querySelector('dialog[open]');
   addEventListener('keydown', e => {
     keys.shift = e.shiftKey;
@@ -1283,6 +1318,47 @@
 
   /* 관리자. 주소 뒤에 ?admin 을 붙이면 마음줄 창 아래에 들어가는 칸이 보인다.
      누가 관리자인지는 서버가 판단하므로, 이 화면을 연다고 권한이 생기지는 않는다 */
+  /* 서울 날씨. 서버가 30분마다 받아 둔 값을 읽는다.
+     주소 뒤에 ?weather=snow (rain, sleet, cloud, fog, clear) 를 붙이면 미리 볼 수 있다 */
+  const SKY_NAMES = { clear: '맑음', cloud: '흐림', fog: '안개', rain: '비', sleet: '진눈깨비', snow: '눈' };
+  let skyKind = '';
+  async function loadWeather() {
+    const wanted = new URLSearchParams(location.search).get('weather');
+    let now = null;
+    if (SKY_NAMES[wanted]) now = { kind: wanted, strength: 0.65, cloud: 1, temp: wanted === 'snow' ? -2 : 8 };
+    else if (SERVER.url)
+      try {
+        now = (await ask('/rest/v1/weather?select=kind,strength,cloud,temp,snowed_at,checked_at,source'))[0];
+        // 세 시간 넘게 새 소식이 없으면 믿지 않고 맑은 날로 둔다
+        if (now && Date.now() - Date.parse(now.checked_at) > 3 * 3600e3) now = null;
+      } catch {
+        return;
+      }
+    if (!SKY_NAMES[now?.kind]) {
+      Object.assign(sky, { snow: 0, rain: 0, lying: 0, cover: 0, fog: 0 });
+      $('sky').textContent = '';
+      return;
+    }
+    const { kind, strength } = now;
+    if (now.source === 'kma') $('credit').innerHTML = '자료: <a href="https://www.weather.go.kr/" target="_blank" rel="noopener">기상청</a> (공공누리 제1유형)';
+    const wet = kind === 'rain' || kind === 'sleet';
+    // 그친 뒤에도 추우면 한나절은 쌓인 눈이 남는다
+    const left = now.snowed_at && now.temp < 2 && Date.now() - Date.parse(now.snowed_at) < 12 * 3600e3;
+    Object.assign(sky, {
+      snow: kind === 'snow' ? 0.3 + 0.7 * strength : kind === 'sleet' ? 0.25 : 0,
+      rain: kind === 'rain' ? 0.25 + 0.75 * strength : kind === 'sleet' ? 0.3 : 0,
+      lying: kind === 'snow' ? 0.72 + 0.28 * strength : left ? 0.6 : 0,
+      cover: kind === 'clear' ? 0 : kind === 'cloud' ? 0.65 * clamp(now.cloud, 0, 1) : kind === 'fog' ? 0.7 : 0.9,
+      fog: kind === 'fog' ? 1 : 0,
+    });
+    const degree = Math.round(now.temp) || 0;
+    $('sky').textContent = `서울 ${degree}°, ${kind === 'cloud' && now.cloud < 0.6 ? '구름 조금' : SKY_NAMES[kind]}`;
+    if (inside && kind !== skyKind && (wet || kind === 'snow')) news(kind === 'snow' ? '서울에 눈이 와서 마을에도 눈이 내려요' : '서울에 비가 와서 마을에도 비가 내려요');
+    skyKind = inside ? kind : skyKind;
+  }
+  loadWeather();
+  setInterval(loadWeather, 10 * 60e3);
+
   let extraShows = [];
   async function loadShows() {
     if (!SERVER.url) return;
@@ -1507,6 +1583,10 @@
   $('shared').hidden = !SERVER.url;
   $('times').textContent = `매일 ${FIREWORKS.times.map(t => t.replace(':00', '시').replace('24시', '자정')).join(', ')}에 불꽃놀이가 열려요.`;
   function enter() {
+    if (onTouch) {
+      goWide();
+      news('왼쪽 조이스틱으로 걷고, 화면을 끌어서 둘러보세요');
+    }
     player.nick = $('nick').value.trim();
     if (BAD_NAME.test(player.nick)) player.nick = '';
     save('nick', player.nick);
@@ -1520,6 +1600,7 @@
     connect();
     loadNotes();
     loadShows();
+    loadWeather();
   }
   $('enter').onsubmit = e => {
     e.preventDefault();
@@ -1623,13 +1704,18 @@
           ix += dir[k][0];
           iy += dir[k][1];
         }
+      if (stick.power) {
+        ix = stick.x;
+        iy = stick.y;
+      }
       if (ix || iy) {
         const l = Math.hypot(ix, iy),
           y = world.view.yaw;
         ix /= l;
         iy /= l;
         head = Math.atan2(Math.cos(y) * ix + Math.sin(y) * iy, -Math.sin(y) * ix + Math.cos(y) * iy);
-        want = keys.shift ? RUN : WALK;
+        // 조이스틱은 살짝 밀면 천천히, 끝까지 밀면 달린다
+        want = stick.power ? (stick.power > 0.9 ? RUN : WALK * clamp(stick.power / 0.75, 0.4, 1)) : keys.shift ? RUN : WALK;
         player.face = null;
       } else if (path.length) {
         const [x, z] = path[0],
@@ -1687,12 +1773,7 @@
           sit: player.sit,
         },
         (q, run) => {
-          footstep(q, run);
-          if (!calm)
-            world.puff(
-              player.x + Math.cos(player.ry) * q * -0.15,
-              player.z - Math.sin(player.ry) * q * -0.15
-            );
+          footstep(world.footprint(player.x, player.z, player.ry, q), run);
         }
       );
     for (const o of others.values()) {
@@ -1716,8 +1797,9 @@
         ry: o.ry,
         speed: o.sp,
         sit: o.sit,
-      });
+      }, (q, run) => footstep(world.footprint(o.x, o.z, o.ry, q), run, 0.1 + apart(o)));
     }
+    $('stick').hidden = !onTouch || !inside || (!!rest && !rest.log);
     near = null;
     if (player.glide) {
       // 통나무에 올라앉거나 내려오는 짧은 움직임
@@ -1766,6 +1848,7 @@
       purple: purple(),
       incense: isOn('incense'),
       show: currentShow(),
+      weather: sky,
       stars,
     });
   }

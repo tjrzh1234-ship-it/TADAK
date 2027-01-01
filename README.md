@@ -14,8 +14,11 @@
 | 발소리, 종소리, 거리에 따른 불소리 | `js/sound.js` |
 | 별명에서 거를 말 | `js/settings.js` 맨 아래 `BAD_NAME` |
 | 마음줄(글 걸기), 관리자 | `js/app.js`의 `마음줄`, `js/world/14-board.js` |
+| 조이스틱, 가로 화면 | `js/touch.js` |
 | 접속 서버 주소와 키 | `js/settings.js` 맨 아래 `SERVER` |
 | 접속 서버와 주고받는 내용 | `js/room.js` |
+| 발자국, 바닥 종류 | `js/world/16-footprints.js` |
+| 눈, 비, 흐린 하늘 | `js/world/15-weather.js` |
 | 불꽃놀이 시각, 응원 글귀 | `js/settings.js` 맨 아래 `FIREWORKS` |
 | 폭죽 모양과 순서 | `js/world/13-fireworks.js` |
 | 숯의 동작, 마시멜로 굽기 | `js/world/09-avatar.js` |
@@ -33,6 +36,7 @@
 - 태운 글은 저장하지 않습니다. 고양이에게 맡긴 편지와 기록은 방문자 브라우저에만 남습니다.
 - 여러 명이 만나려면 `SERVER`에 Supabase 주소와 publishable 키를 적습니다. 별명, 위치, 태운 횟수만 오가고 글은 보내지 않습니다.
 - 불꽃놀이를 바로 보려면 주소 뒤에 `?show=1`을 붙입니다. 나에게만 보입니다.
+- 날씨는 TADAK 서버가 30분마다 서울 예보(MET Norway, CC BY 4.0)를 받아 둔 값입니다. 미리 보려면 주소 뒤에 `?weather=snow`나 `?weather=rain`을 붙입니다.
 - 화질은 자동으로 조절됩니다. 고정하려면 주소 뒤에 `?q=0`(낮음)부터 `?q=3`(높음)까지를 붙입니다.
 
 ## 사용한 외부 자료
@@ -40,5 +44,5 @@
 - three.js 0.170 (MIT License): `lib/three-kit.min.js`
 - Yeon Sung, Gowun Dodum, Nanum Pen Script (SIL Open Font License): Google Fonts
 - 배경음악 `sound/music.mp3`: avelinemusic, Calm Guitar (받은 파일 이름 기준)
-- 모닥불 `sound/fire.mp3`, 바람 `sound/wind.mp3`: moodist 프로젝트(github.com/remvze/moodist)에 실린 녹음을 다듬음. 그 프로젝트는 소리의 출처를 Pixabay Content License 또는 CC0로 밝히고 있음
+- 모닥불 `sound/fire.mp3`, 바람 `sound/wind.mp3`, 비 `sound/rain.mp3`: moodist 프로젝트(github.com/remvze/moodist)에 실린 녹음을 다듬음. 그 프로젝트는 소리의 출처를 Pixabay Content License 또는 CC0로 밝히고 있음
 - Supabase realtime-js 2.121 (MIT License): `lib/realtime.min.js`
